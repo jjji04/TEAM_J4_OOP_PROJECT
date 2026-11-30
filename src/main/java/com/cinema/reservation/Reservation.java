@@ -26,6 +26,15 @@ public class Reservation {
 
     public Reservation(int reservationId, Member member, Screening screening,
                        List<Seat> seats, List<Ticket> tickets, int totalPrice) {
+        this(reservationId, member, screening, seats, tickets, totalPrice, LocalDateTime.now());
+    }
+
+    /** 예약 시각을 직접 받는다. 결제 제한 시간 계산에 쓰는 시계를 ReservationManager와 맞추기 위함. */
+    public Reservation(int reservationId, Member member, Screening screening,
+                       List<Seat> seats, List<Ticket> tickets, int totalPrice, LocalDateTime reservedAt) {
+        if (reservedAt == null) {
+            throw new IllegalArgumentException("예약 시각이 필요합니다.");
+        }
         if (member == null || screening == null) {
             throw new IllegalArgumentException("회원과 상영 정보는 필수입니다.");
         }
@@ -45,7 +54,7 @@ public class Reservation {
         this.seats = new ArrayList<>(seats);
         this.tickets = new ArrayList<>(tickets);
         this.totalPrice = totalPrice;
-        this.reservedAt = LocalDateTime.now();
+        this.reservedAt = reservedAt;
         this.status = ReservationStatus.PENDING;
     }
 
