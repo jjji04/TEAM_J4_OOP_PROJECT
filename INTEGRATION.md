@@ -1,0 +1,4 @@
+# Web integration
+Base: uploaded develop(2). B's tests and demo are unchanged. ReservationService retains original API and adds a per-ticket pricing overload and refund accounting. WebReservationAdapter delegates to B's service and managers. Successful status is RESERVED, not CONFIRMED.
+Run: bash run.sh (Java 17+). Test: javac --release 17 -encoding UTF-8 -d out $(find src -name '*.java'); java -cp out com.cinema.reservation.ReservationManagerTest; java -cp out com.cinema.reservation.ReservationServiceTest.
+Git: merge current develop into feature/web locally, resolve conflicts using this integrated version of ReservationService.java and the develop versions of tests/demo/docs; copy the adapter and app. Review diff before committing. Do not overwrite newer team work. Data remains in memory; payment is simulated. Refund is refused if earned points have already been spent.
