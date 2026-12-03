@@ -156,7 +156,7 @@ bash run_tests.sh
 **B 파트 (정재)**
 
 - **사용 도구**: Claude (Anthropic)
-- **활용 수준**: 4단계(바이브코딩 중심) — 확인 후 확정
+- **활용 수준**: 4단계 (바이브코딩 중심으로 프로그램 대부분을 구현)
 - **주요 활용 내용**
   - 설계: 좌석에 예약 여부를 두지 않는 구조, 예약 후 결제 흐름, 서비스 계층 분리에 대한 논의
   - 코드 생성: `SeatManager`, `ReservationManager`, `ReservationService`, 결제 대기 만료
