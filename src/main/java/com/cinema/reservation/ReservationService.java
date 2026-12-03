@@ -28,6 +28,7 @@ public class ReservationService {
     private final MovieService movieService;
     private final ReservationManager reservationManager;
     private final PriceService priceService;
+    private final java.util.Map<Integer,Integer> earnedPoints = new java.util.HashMap<>();
 
     public ReservationService(MemberManager memberManager, MovieService movieService,
                               ReservationManager reservationManager, PriceService priceService) {
@@ -45,6 +46,10 @@ public class ReservationService {
      * 총액은 티켓별 요금을 PriceService로 계산해 합산한다.
      */
     public Reservation reserve(String memberId, int screeningId, List<String> seatIds, List<Ticket> tickets) {
+        return reserve(memberId, screeningId, seatIds, tickets, java.util.Collections.nCopies(tickets == null ? 0 : tickets.size(), priceService));
+    }
+
+    public Reservation reserve(String memberId, int screeningId, List<String> seatIds, List<Ticket> tickets, List<PriceService> prices) {
         Member member = memberManager.findById(memberId);
         Screening screening = findScreening(screeningId);
         if (screening.getStartTime().isBefore(LocalDateTime.now())) {
@@ -54,8 +59,9 @@ public class ReservationService {
             throw new IllegalArgumentException("티켓이 한 개 이상 필요합니다.");
         }
         int totalPrice = 0;
-        for (Ticket ticket : tickets) {
-            totalPrice += priceService.calculatePrice(ticket);
+        if (prices == null || prices.size() != tickets.size()) throw new IllegalArgumentException("티켓별 할인 정보 오류");
+        for (int i=0; i<tickets.size(); i++) {
+            totalPrice += prices.get(i).calculatePrice(tickets.get(i));
         }
         return reservationManager.reserve(member, screening, seatIds, tickets, totalPrice);
     }
@@ -69,7 +75,7 @@ public class ReservationService {
         if (paymentSucceeded) {
             reservationManager.confirm(reservationId);   // 결제 대기가 아니면 여기서 예외 -> 포인트 중복 적립 없음
             if (reservation.getTotalPrice() > 0) {
-                reservation.getMember().recordPayment(reservation.getTotalPrice());
+                earnedPoints.put(reservationId, reservation.getMember().recordPayment(reservation.getTotalPrice()));
             }
         } else {
             reservationManager.failPayment(reservationId);
@@ -77,9 +83,15 @@ public class ReservationService {
         return reservation;
     }
 
-    /** 본인 예약 취소. 좌석은 다시 예약 가능해진다. (적립된 포인트는 환수하지 않는다) */
+    /** 본인 예약 취소. 좌석은 다시 예약 가능해진다. (결제 확정된 예약의 적립 포인트를 환수한다) */
     public void cancel(String memberId, int reservationId) {
-        findOwned(memberId, reservationId);
+        Reservation r = findOwned(memberId, reservationId);
+        if (r.getStatus() == ReservationStatus.RESERVED && r.getTotalPrice() > 0) {
+            Integer earned = earnedPoints.get(reservationId);
+            if (earned == null) throw new IllegalStateException("적립 기록 없음");
+            r.getMember().recordRefund(r.getTotalPrice(), earned);
+            earnedPoints.remove(reservationId);
+        }
         reservationManager.cancel(reservationId);
     }
 
