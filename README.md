@@ -45,7 +45,7 @@
 ├── run.sh                     웹 시연 실행 스크립트
 ├── run_tests.sh               전체 컴파일 후 모든 테스트 실행
 ├── src/main/java/com/cinema/
-│   ├── app/                   웹 서버와 화면 (실행: CinemaServer / CinemaApplication, WebReservationAdapter, 회원·예매 화면: SiteHandler, AuthPages, BookingPages, MyPage, AccountPage, WebUi, Posters)
+│   ├── app/                   웹 서버와 화면 (실행: CinemaServer / CinemaApplication, WebReservationAdapter, 회원·예매 화면: SiteHandler, AuthPages, BookingPages, MyPage, AccountPage, WebUi, Posters, 자동 저장: SavingHandler)
 │   ├── movie/                 Movie, Theater, Screening, MovieService
 │   ├── pricing/               Ticket, AdultTicket, YouthTicket, DiscountPolicy, PriceService, PaymentService
 │   ├── member/                Member, MembershipGrade, GradeDiscountPolicy, MemberManager, DataManager
@@ -162,7 +162,7 @@ bash run_tests.sh
 | 웹 예약 흐름 | 예약, 결제, 확정, 취소가 B 파트 서비스를 거쳐 동작하고 마이페이지에 `RESERVED`로 표시된다 | 예상과 같음 (수정 전에는 `PENDING`으로 표시되었음, 아래 참고) | `WebReservationAdapterTest`, 웹 확인 |
 | 회원 가입·로그인 | 중복 전화번호와 틀린 비밀번호는 거부된다 | 예상과 같음 | 웹 확인 |
 | 관리자 기능 | 영화와 상영 등록이 되고, 같은 상영관의 시간 겹침과 틀린 암호는 거부된다 | 예상과 같음 | 웹 확인 |
-| D 회원 관리 | 가입 성공, 중복 전화번호·중복 아이디(대소문자 무시)·비밀번호 4자 미만·전화번호 형식 오류 거부, 로그인 실패 메시지가 ID 없음과 비밀번호 틀림을 구분하지 않음 | 예상과 같음 | `MemberTest`, `MemberManagerTest` |
+| D 회원 관리 | 가입 성공, 중복 전화번호·중복 아이디(대소문자 무시)·비밀번호 4자 미만·전화번호 형식 오류 거부, 로그인 실패 메시지가 ID 없음과 비밀번호 틀림을 구분하지 않음 | 예상과 같음 | `MemberTest`, `MemberManagerTest`, `MembershipReservationServiceTest`(아이디 중복), 웹 확인 |
 | D 등급·포인트 규칙 | 누적 10만 원 실버, 30만 원 골드, 적립은 결제 시점 등급 기준, 포인트는 1,000P 이상·100P 단위·보유량 이내로만 사용, 환불 시 포인트·누적 금액·등급 되돌림, 이미 쓴 포인트면 환불 거부 | 예상과 같음 | `MemberTest` |
 | D 등급 할인·나이 요금 | 실버 회원 청소년(본인)+성인 = 11,400 + 14,250 = 25,650원, 2010년생은 청소년 요금 자동, 화면 값을 바꿔 보내도 본인 요금은 나이 기준 | 예상과 같음 | `MembershipReservationServiceTest`, 웹 확인 |
 | D 포인트 사용 결제 | 3,200P 사용 시 22,450원 결제, 적립은 정가 27,000원 × 3% = 810P, 결제 실패·결제 시간 초과 시 포인트 그대로, 취소하면 사용 포인트 반환·적립 회수 | 예상과 같음 | `MembershipReservationServiceTest`, 웹 확인 |
