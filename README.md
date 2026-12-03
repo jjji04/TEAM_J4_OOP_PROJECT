@@ -19,12 +19,14 @@
 
 | 담당 | 이름 | 패키지 | 실제 담당 기능 |
 |---|---|---|---|
-| A | 진영 | `movie`, `app` | 영화, 상영관, 상영 회차 관리, 웹 시연 화면(`CinemaApplication`, `WebReservationAdapter`) |
-| B | 정재 | `reservation` | 좌석, 예약, 취소, 결제 흐름, 결제 대기 만료, 예약 서비스(`ReservationService`) |
-| C | 재민 | `pricing` | 티켓 종류, 요금 계산, 할인 정책, 결제 시뮬레이션 |
+| A | 진영 | `movie` | 영화, 상영관, 상영 회차 관리 (원래 담당) |
+| | | `app`, `pricing`, `member` | 담당 외 추가 작업: 웹 시연 화면(`CinemaApplication`, `WebReservationAdapter`), 결제 시뮬레이션(`PaymentService`), 포인트 환수(`Member.recordRefund`), 예약 서비스에 좌석별 할인과 환수 반영 |
+| B | 정재 | `reservation` | 좌석, 예약, 취소, 결제 흐름, 결제 대기 만료, 예약 서비스(`ReservationService`), 관련 테스트, `run_tests.sh` |
+| C | 재민 | `pricing` | 티켓 종류, 요금 계산, 할인 정책 |
+| | | 통합 | 영화 코드를 `develop`에 통합하고 컴파일 오류(`Ticket` import)를 수정 |
 | D | 종현 | `member` | 회원, 로그인, 등급, 포인트, CSV 저장(`DataManager`) |
 
-> 팀원별 담당과 실제 구현 범위는 GitHub 커밋 이력으로 확인할 수 있다. 위 표는 담당자가 각자 확인해서 수정한다.
+> 위 표는 GitHub 커밋 이력을 보고 정리한 것이다. 담당자가 각자 확인해서 실제 구현 범위를 수정한다. 특히 진영의 추가 작업 범위는 본인이 확인한다.
 
 ## 3. 개발 환경
 
@@ -171,7 +173,7 @@ bash run_tests.sh
 **B 파트 (정재)**
 
 - **사용 도구**: Claude (Anthropic)
-- **활용 수준**: 4단계(바이브코딩 중심) — 확인 후 확정
+- **활용 수준**: 4단계 (바이브코딩 중심으로 프로그램 대부분을 구현)
 - **주요 활용 내용**
   - 설계: 좌석에 예약 여부를 두지 않는 구조, 예약 후 결제 흐름, 서비스 계층 분리에 대한 논의
   - 코드 생성: `SeatManager`, `ReservationManager`, `ReservationService`, 결제 대기 만료
