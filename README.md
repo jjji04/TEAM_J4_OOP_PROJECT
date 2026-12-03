@@ -41,11 +41,11 @@
 ├── run.sh                     웹 시연 실행 스크립트
 ├── run_tests.sh               전체 컴파일 후 모든 테스트 실행
 ├── src/main/java/com/cinema/
-│   ├── app/                   웹 서버와 화면 (CinemaApplication, WebReservationAdapter)
+│   ├── app/                   웹 서버와 화면 (CinemaApplication, WebReservationAdapter, SiteHandler, AuthPages, BookingPages, MyPage, AccountPage, WebUi, Posters)
 │   ├── movie/                 Movie, Theater, Screening, MovieService
 │   ├── pricing/               Ticket, AdultTicket, YouthTicket, DiscountPolicy, PriceService, PaymentService
-│   ├── member/                Member, MembershipGrade, MemberManager, DataManager
-│   ├── repository/            CSV 저장 (CinemaStorage, CsvStore, MovieCsvStore, ReservationCsvStore, CsvUtil)
+│   ├── repository/            회원 혜택 예약·CSV 저장 (MembershipReservationService, CinemaStorage, CsvStore, MovieCsvStore, ReservationCsvStore, CsvUtil)
+│   ├── member/                Member, MembershipGrade, MemberManager, DataManager, CsvUtil
 │   └── reservation/           Seat, Reservation, ReservationStatus, SeatManager, ReservationManager, ReservationService
 ├── src/test/java/com/cinema/  테스트와 시연 코드
 ├── docs/
@@ -67,8 +67,8 @@ bash run.sh
 
 브라우저에서 http://localhost:8080 에 접속한다. 포트가 겹치면 `PORT=8081 bash run.sh`로 실행하고 http://localhost:8081 에 접속한다.
 
-- 회원가입(전화번호 예: `010-1234-5678`, 비밀번호 4자 이상) 후 발급된 ID(`U001` 등)로 로그인한다.
-- 영화와 상영 시간 선택, 좌석 선택, 좌석별 티켓과 학생 여부 선택, 가상 결제, 마이페이지에서 취소 순서로 시연한다.
+- 영화의 상영 시간을 누르면 먼저 로그인 화면이 나온다. 아래 "회원가입"에서 아이디(영문으로 시작, 영문·숫자 4~16자)·비밀번호·이름·생년월일·전화번호를 입력하면 바로 로그인되고, 다음부터는 **아이디 또는 전화번호**로 로그인한다. 아이디 찾기·비밀번호 찾기도 로그인 화면에 있다.
+- 좌석 선택(최대 8석, 처음 고른 좌석이 본인 좌석이며 생년월일로 청소년/성인 요금 자동 적용) → 결제 화면에서 등급 할인 확인·포인트 사용 → 예매 완료 → 마이페이지에서 취소 순서로 시연한다. 포스터는 장르별로 자동으로 그려지고, `data/posters/영화번호.jpg`(또는 `영화제목.png`)를 넣으면 그 이미지를 쓴다.
 - 관리자 화면은 `/admin`이고 기본 암호는 `admin1234`다. 환경변수 `CINEMA_ADMIN_PASSWORD`로 바꿀 수 있다.
 - 서버는 `localhost`에서만 접속된다. 회원·영화·상영·예약은 `data/` 폴더에 CSV로 저장되어 서버를 다시 켜도 유지된다(처음 실행이면 샘플 영화로 시작, 초기화하려면 `data/` 안의 csv 삭제).
 - 마이페이지의 "내 정보 · 등급 · 포인트"(`/account`)에서 등급 진행 상황, 사용 가능 포인트를 보고 이름·전화번호·비밀번호를 바꿀 수 있다.
@@ -119,8 +119,11 @@ bash run_tests.sh
 | `DataManager`가 모든 데이터를 직접 저장 | 회원만 직접 저장하고, 나머지는 `CsvStore` 인터페이스 구현체(`MovieCsvStore`, `ReservationCsvStore`)를 `addStore()`로 꽂음 | 저장할 대상이 늘어나도 `DataManager`를 고치지 않는다(OCP). `DataManager`는 무엇을 저장하는지 몰라도 된다(다형성). |
 | 예약 복원용 메서드를 B 클래스에 추가 | 저장된 예약을 B의 공개 메서드(`reserve` → `completePayment`/`cancel`)로 시간 순서대로 재생 | 다른 파트 코드를 고치지 않아 충돌이 없고, 좌석 중복 검사 같은 B의 규칙도 복원 때 그대로 지켜진다. |
 | 예약 시각은 복원하면 현재 시각이 됨 | `ReservationManager`에 주입하는 `Clock`을 `ReplayClock`으로 두고 복원 중에는 원래 예약 시각에 멈춤 | 결제 대기 10분 제한이 원래 예약 시각 기준으로 계속 적용된다. |
-| 적립 포인트 기록이 `ReservationService` 안에만 있어 저장 불가 | `PointTrackingReservationService extends ReservationService`가 `completePayment()`를 오버라이딩해 기록 | 상속·오버라이딩으로 기능만 덧붙여, 다시 켠 뒤 취소해도 정확한 포인트가 환수된다. |
+| 적립 포인트 기록이 `ReservationService` 안에만 있어 저장 불가 | `MembershipReservationService extends ReservationService`가 `completePayment()`·`cancel()`을 오버라이딩하고 `checkout()`(포인트 사용 결제)을 추가 | 상속·오버라이딩으로 B 코드를 고치지 않고 포인트 사용·정가 기준 적립·취소 시 반환/회수를 덧붙였다. 부모 타입으로 써도 같은 규칙이 적용된다(동적 바인딩). |
 | 종료할 때 한 번 저장 | `SavingHandler`가 웹 처리기를 감싸 POST마다 저장 + 종료 훅 | IDE 정지 버튼처럼 강제 종료돼도 마지막 상태가 남는다. 웹 코드는 저장을 몰라도 된다(데코레이터). |
+| 등급은 적립률만 다름 | 등급별 예매 할인(일반 0%·실버 5%·골드 10%)을 `GradeDiscountPolicy implements DiscountPolicy`로 추가 | C의 `PriceService`에 그대로 꽂힌다. 학생 할인 정책을 안에 감싸(데코레이터) 학생 할인 후 남은 금액에 등급 할인을 적용한다. |
+| ID 자동 발급(`U001`) | 아이디 직접 입력(중복 확인, 대소문자 무시) + 전화번호 로그인, 아이디 찾기·비밀번호 재설정 | 가입 후 무엇으로 로그인할지 헷갈리는 문제를 없앴다. 기존 `U001` 회원도 그대로 로그인된다. |
+| 티켓 종류를 사용자가 고름 | 가입 때 생년월일을 받아 본인 좌석은 만 19세 기준으로 청소년/성인 자동 결정(서버에서 강제) | 화면 값을 고쳐 보내도 본인 요금을 바꿀 수 없다. |
 
 ## 8. 기능 테스트 결과
 
@@ -149,8 +152,14 @@ bash run_tests.sh
 | 회원 관리 | ID 자동 발급(실패한 가입은 번호 미사용), 중복 전화번호 거부, 로그인 실패 메시지가 ID·비밀번호를 구분하지 않음 | 예상과 같음 | `MemberManagerTest` |
 | 데이터 저장 | 서버를 강제 종료(kill -9)했다 켜도 회원·영화·상영·예약(상태·예약 시각)·포인트·등급이 유지되고, 다시 켠 뒤 취소해도 포인트가 정확히 환수된다 | 예상과 같음 | `DataManagerTest`, 웹 확인 |
 | 내 정보 화면 | 등급 진행, 사용 가능 포인트 표시, 이름·전화번호·비밀번호 변경(중복 번호·확인 불일치·현재 비밀번호 오류 거부) | 예상과 같음 | `AccountPageTest`, 웹 확인 |
+| 로그인 먼저 | 로그인 안 한 상태로 좌석 선택을 누르면 로그인 화면으로 가고, 로그인·가입 후 고르던 영화로 돌아온다. 외부 주소로 돌려보내기는 막힌다 | 예상과 같음 | 웹 확인 |
+| 등급 할인·나이 요금 | 실버 회원 청소년(본인)+성인 = 11,400 + 14,250 = 25,650원, 생년월일 2010년생은 청소년 요금 자동 | 예상과 같음 | `MembershipReservationServiceTest`, 웹 확인 |
+| 포인트 사용 결제 | 1,000P 미만·100P 단위 아님·보유 초과는 거부, 3,200P 사용 시 22,450원 결제, 적립은 정가 27,000원 × 3% = 810P, 결제 실패 시 포인트 그대로 | 예상과 같음 | `MembershipReservationServiceTest`, 웹 확인 |
+| 포인트 사용 후 취소 | 사용한 포인트는 돌려받고 적립 포인트·누적 결제는 회수, 다시 켠 뒤 취소해도 같다 | 예상과 같음 | `MembershipReservationServiceTest`, 웹 확인 |
 
-자동 테스트 건수: `ReservationManagerTest` 55건, `ReservationServiceTest` 45건, `WebReservationAdapterTest` 19건, `MemberTest` 61건, `MemberManagerTest` 22건, `DataManagerTest` 68건, `AccountPageTest` 11건, 모두 통과. 회원 저장(`DataManager`)은 별도로 포인트 환수를 거친 회원을 저장하고 다시 불러와 포인트, 누적 결제금액, 등급, 로그인, 다음 가입 ID가 그대로 복원되는 것을 확인했다.
+자동 테스트 건수: `ReservationManagerTest` 55건, `ReservationServiceTest` 45건, `WebReservationAdapterTest` 19건, 모두 통과. 회원 저장(`DataManager`)은 별도로 포인트 환수를 거친 회원을 저장하고 다시 불러와 포인트, 누적 결제금액, 등급, 로그인, 다음 가입 ID가 그대로 복원되는 것을 확인했다.
+
+D 파트 자동 테스트: `MemberTest` 61건, `MemberManagerTest` 22건, `DataManagerTest` 68건, `MembershipReservationServiceTest` 47건, `AccountPageTest` 11건, 모두 통과.
 
 **발견하고 수정한 오류**
 - `Reservation`이 `com.cinema.ticket.Ticket`을 import했으나 실제 패키지는 `com.cinema.pricing`이라 통합 시 컴파일되지 않았다. import를 수정했다.
@@ -160,9 +169,7 @@ bash run_tests.sh
 
 **한계**
 - 저장은 CSV 파일이라 여러 서버가 같은 `data/` 폴더를 동시에 쓰는 경우는 고려하지 않았다(시연용 단일 서버 기준).
-- 포인트 사용(`usePoints`)은 회원 쪽 규칙만 있고 결제 화면에는 아직 연결되지 않았다.
 - 결제는 시뮬레이션이다(`PaymentService`는 금액 검증만 한다).
-- 회원 등급은 포인트 적립률에만 쓰이고 요금에는 반영되지 않는다.
 - 한 번에 예약할 수 있는 좌석 수에 제한이 없다.
 - A, C 파트의 단독 테스트는 아직 없다.
 
