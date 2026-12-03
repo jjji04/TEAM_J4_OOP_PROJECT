@@ -35,7 +35,7 @@
 ## 3. 개발 환경
 
 - **언어**: Java (JDK 17 이상, `--release 17`로 컴파일. 개발과 확인은 JDK 21 이상에서 진행)
-- **개발 도구**: VS Code, Git, GitHub
+- **개발 도구**: VS Code, IntelliJ IDEA, Git, GitHub
 - **라이브러리**: 없음. 웹 서버는 JDK에 포함된 `com.sun.net.httpserver`를 사용하고, 테스트는 JUnit 없이 `main` 메서드로 직접 실행한다.
 
 ## 4. 프로젝트 폴더 구조
