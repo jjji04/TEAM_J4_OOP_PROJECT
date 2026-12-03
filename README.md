@@ -45,7 +45,7 @@
 │   ├── movie/                 Movie, Theater, Screening, MovieService
 │   ├── pricing/               Ticket, AdultTicket, YouthTicket, DiscountPolicy, PriceService, PaymentService
 │   ├── member/                Member, MembershipGrade, MemberManager, DataManager, CsvUtil
-│   └── reservation/           Seat, Reservation, ReservationStatus, SeatManager, ReservationManager, ReservationService
+│   └── reservation/           Seat, Reservation, ReservationStatus, SeatManager, ReservationManager, ReservationService, ReservationRepository, InMemoryReservationRepository
 ├── src/test/java/com/cinema/  테스트와 시연 코드
 ├── docs/
 │   ├── uml/                   초기 UML 설계안
@@ -88,7 +88,7 @@ bash run_tests.sh
 | | `Seat`: `private final` 필드, 불변 객체 | 좌석의 위치 정보가 만들어진 뒤 바뀌지 않게 한다. |
 | 상속성 | `Ticket` ← `AdultTicket`, `YouthTicket` (`getBasePrice()`, `getType()` 오버라이딩) | 티켓 종류마다 기본 요금과 이름만 다르고 사용 방식은 같다. 새 티켓 종류는 `Ticket`을 상속해 추가한다. |
 | 다형성 | `Reservation.getTickets()`의 `List<Ticket>`, `PriceService.calculatePrice(Ticket)`, `DiscountPolicy.discount(int)` 호출 | 예약과 요금 계산은 어떤 티켓, 어떤 할인 정책이 오든 부모 타입으로 같은 코드를 쓴다. 성인과 청소년 티켓을 섞어 한 번에 예약할 수 있다. |
-| 추상성 | `Ticket`(추상 클래스, 추상 메서드 `getBasePrice()`, `getType()`), `DiscountPolicy`(인터페이스, `discount()`) | 하위 클래스가 구현할 규약만 정해 두고, 할인 정책을 `NoDiscountPolicy`, `StudentDiscountPolicy`처럼 바꿔 끼울 수 있게 한다. |
+| 추상성 | `Ticket`(추상 클래스, 추상 메서드 `getBasePrice()`, `getType()`), `DiscountPolicy`(인터페이스, `discount()`), `ReservationRepository`(인터페이스, `save()`, `findById()`, `findAll()`, `nextId()`) | 하위 클래스가 구현할 규약만 정해 두고, 할인 정책과 예약 저장소를 바꿔 끼울 수 있게 한다. `ReservationManager`는 저장소가 메모리인지 파일인지 모르고 인터페이스만 사용한다(`InMemoryReservationRepository`가 구현). |
 | 그 외 | `MembershipGrade.calculatePoints()`, `MembershipGrade.of()`, `ReservationStatus` (enum) | 등급별 적립률과 판정 규칙을 enum이 갖고, 예약 상태는 enum으로 한정한다. 회원 유형을 상속 대신 enum으로 처리한 이유는 `Member`의 설계 메모에 적혀 있다. |
 
 **책임 분리(SRP)**: 좌석 ID를 `Seat`으로 바꾸는 일은 `SeatManager`, 좌석 점유와 예약 규칙은 `ReservationManager`, 회원·상영·요금·예약을 이어 주는 일은 `ReservationService`, 웹 요청 처리는 `app` 패키지가 맡는다.
@@ -106,6 +106,8 @@ bash run_tests.sh
 | 예약 로직과 연계 로직이 한 곳 | `ReservationManager`(규칙)와 `ReservationService`(파트 연결)로 분리 | 총액 계산, 본인 확인, 포인트 적립, 상영 삭제 보호 같은 파트 간 규칙을 한 곳에 모아 각 클래스의 책임을 줄였다. |
 | 호출한 쪽이 총액을 넘김 | `ReservationService`가 `PriceService`로 직접 계산 | 넘겨받은 금액을 믿으면 15,000원 티켓을 1원에 예약할 수 있다. |
 | 취소해도 포인트 유지 | 확정된 예약을 취소하면 적립 포인트 환수(`Member.recordRefund`) | 취소한 결제로 포인트가 남는 문제를 막는다. 이미 포인트를 쓴 예약은 취소를 거부한다. |
+| 예약 목록을 `ReservationManager`가 직접 보관 | `ReservationRepository` 인터페이스로 분리하고 메모리 구현(`InMemoryReservationRepository`)을 기본으로 사용 | 저장 방식을 바꿀 때(파일, DB) 구현체만 추가하면 되고 `ReservationManager`는 바뀌지 않는다(의존 역전). 기존 생성자는 그대로라 다른 파트 코드는 수정하지 않았다. |
+| 환수할 적립 포인트를 `ReservationService`가 메모리 맵에 보관 | 적립 포인트를 `Reservation`에 기록(`getEarnedPoints()`)하고 저장소에 함께 저장 | 서비스 메모리에만 있으면 프로그램을 껐다 켠 뒤 확정된 예약을 취소할 때 환수 기록이 없어 취소가 실패한다. 예약과 함께 저장되는 값으로 옮겼다. |
 | 웹이 자체 예약 목록을 관리 | `WebReservationAdapter`가 `ReservationService`, `ReservationManager`를 호출 | 좌석 중복 방지와 상태 관리가 한 곳에서만 이뤄지게 했다. |
 
 > A, C, D 파트의 초기 설계와 최종 설계 비교는 각 담당자가 이 표에 추가한다.
@@ -124,8 +126,9 @@ bash run_tests.sh
 | 결제 성공 | `PENDING`이 `RESERVED`가 되고 포인트가 적립된다. 같은 예약을 두 번 결제해도 포인트는 한 번만 쌓인다 | 예상과 같음 | `ReservationServiceTest` |
 | 결제 실패 | 예약이 `CANCELLED`가 되고 잡아 둔 좌석이 풀리며 포인트는 늘지 않는다 | 예상과 같음 | `ReservationServiceTest` |
 | 결제 대기 만료 | 10분 안에는 좌석이 유지되고, 지나면 자동 취소되어 좌석이 풀린다. 만료된 예약은 결제 확정이 거부되고 확정된 예약은 유지된다 | 예상과 같음 (시계를 조작해서 확인) | `ReservationManagerTest` |
+| 예약 저장소 교체 | 저장소 구현을 바꿔도 예약, 취소, 결제, 만료가 동작하고 상태가 바뀔 때마다 저장소에 반영된다. 같은 저장소를 쓰는 새 매니저에서도 점유 좌석과 예약 번호가 유지된다 | 예상과 같음 | `ReservationRepositoryTest` |
 | 예약 취소 | 상태만 `CANCELLED`로 바뀌고 기록은 남으며, 좌석이 다시 예약 가능하다. 재취소와 없는 예약 취소는 거부된다 | 예상과 같음 | `ReservationManagerTest`, 웹 확인 |
-| 취소 시 포인트 환수 | 확정된 예약을 취소하면 적립 포인트와 누적 결제금액이 되돌아가고, 포인트를 이미 썼다면 취소가 거부된다 | 예상과 같음 | `ReservationServiceTest`, 웹 확인 |
+| 취소 시 포인트 환수 | 확정된 예약을 취소하면 적립 포인트와 누적 결제금액이 되돌아가고, 포인트를 이미 썼다면 취소가 거부된다. 적립 포인트는 예약에 기록되어 서비스를 새로 만들어도(재시작 흉내) 환수된다 | 예상과 같음 | `ReservationServiceTest`, 웹 확인 |
 | 요금 계산 | 성인 15,000원, 청소년 12,000원, 학생 할인 10%가 좌석마다 적용된다 (성인 학생 13,500 + 청소년 12,000 = 25,500) | 예상과 같음 | `ReservationServiceTest`, 웹 확인 |
 | 본인 예약만 처리 | 다른 회원이 남의 예약을 취소하거나 결제할 수 없다 | 예상과 같음 | `ReservationServiceTest`, 웹 확인 |
 | 지난 상영 예약 | 이미 시작한 상영은 거부된다 | 예상과 같음 | `ReservationServiceTest`, 웹 확인 |
@@ -134,7 +137,7 @@ bash run_tests.sh
 | 회원 가입·로그인 | 중복 전화번호와 틀린 비밀번호는 거부된다 | 예상과 같음 | 웹 확인 |
 | 관리자 기능 | 영화와 상영 등록이 되고, 같은 상영관의 시간 겹침과 틀린 암호는 거부된다 | 예상과 같음 | 웹 확인 |
 
-자동 테스트 건수: `ReservationManagerTest` 55건, `ReservationServiceTest` 45건, `WebReservationAdapterTest` 19건, 모두 통과. 회원 저장(`DataManager`)은 별도로 포인트 환수를 거친 회원을 저장하고 다시 불러와 포인트, 누적 결제금액, 등급, 로그인, 다음 가입 ID가 그대로 복원되는 것을 확인했다.
+자동 테스트 건수: `ReservationManagerTest` 59건, `ReservationRepositoryTest` 22건, `ReservationServiceTest` 50건, `WebReservationAdapterTest` 19건, 모두 통과. 회원 저장(`DataManager`)은 별도로 포인트 환수를 거친 회원을 저장하고 다시 불러와 포인트, 누적 결제금액, 등급, 로그인, 다음 가입 ID가 그대로 복원되는 것을 확인했다.
 
 **발견하고 수정한 오류**
 - `Reservation`이 `com.cinema.ticket.Ticket`을 import했으나 실제 패키지는 `com.cinema.pricing`이라 통합 시 컴파일되지 않았다. import를 수정했다.

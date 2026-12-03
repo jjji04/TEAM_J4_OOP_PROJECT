@@ -34,6 +34,8 @@ ReservationService ──> MemberManager (D)
 | `Reservation` | 엔티티 | 한 번의 예약 기록. 누가(Member), 어느 상영(Screening), 어떤 좌석(Seat)들, 어떤 티켓(Ticket)들, 총액, 예약 시각, 상태 |
 | `SeatManager` | 관리 | `Theater`의 좌석 ID 문자열("A1")을 `Seat` 객체로 변환. 상영관별로 캐싱 |
 | `ReservationManager` | 관리 | 예약 생성·취소·조회, 좌석 가용 여부 판단, 중복 예약 방지 |
+| `ReservationRepository` | 인터페이스 | 예약 저장 규약(`nextId`, `save`, `findById`, `findAll`). `ReservationManager`는 이 인터페이스만 안다 |
+| `InMemoryReservationRepository` | 구현 | 예약을 메모리에 저장하는 기본 구현 |
 | `ReservationService` | 서비스 | 예약의 진입점. 회원(D)·상영(A)·요금(C)·예약(B)을 한 흐름으로 묶는다 |
 
 ### Seat
@@ -100,6 +102,20 @@ RESERVED --취소------> CANCELLED
 
 3번까지 통과해야 저장하므로, 일부만 예약되는 일은 없다. 좌석 한 개마다 티켓 한 개가 대응하므로 성인·청소년 티켓을 섞어서 한 번에 예약할 수 있다.
 
+### ReservationRepository
+예약을 어디에 저장하는지를 `ReservationManager`에서 분리하는 규약이다(의존 역전).
+
+| 메서드 | 설명 |
+|---|---|
+| `nextId()` | 새 예약 번호. 저장된 번호 중 가장 큰 값 + 1 (없으면 1) |
+| `save(reservation)` | 저장. 같은 번호가 있으면 갱신한다. 예약 상태가 바뀔 때마다 `ReservationManager`가 다시 호출한다 |
+| `findById(id)` | 번호로 조회, 없으면 null |
+| `findAll()` | 저장 순서대로 전체 조회, 수정 불가 목록 |
+
+- 기본 구현은 `InMemoryReservationRepository`(메모리)이고, `new ReservationManager(seatManager)`처럼 기존 생성자를 쓰면 자동으로 이 구현이 쓰인다.
+- 파일이나 DB에 저장하려면 이 인터페이스를 구현한 클래스를 추가해서 `new ReservationManager(seatManager, repository)`로 넘기면 된다. `ReservationManager`는 바뀌지 않는다.
+- 예약 번호를 저장된 값 기준으로 계산하므로, 저장된 예약을 불러온 뒤에도 번호가 이어서 부여된다.
+
 ### ReservationService
 회원, 상영, 요금, 좌석 예약을 한 흐름으로 묶는 진입점이다. 다른 파트 클래스를 고치지 않고 공개 메서드만 호출한다.
 
@@ -117,7 +133,7 @@ RESERVED --취소------> CANCELLED
 - 본인 예약만 결제·취소할 수 있다.
 - 이미 시작한 상영은 예약할 수 없다.
 - 포인트는 결제 성공 시에만 적립되고, 같은 예약을 두 번 결제해도 중복 적립되지 않는다.
-- 취소해도 적립된 포인트는 환수하지 않는다 (D 파트 `Member`를 고치지 않기 위한 결정, 한계로 인정).
+- 확정된 예약을 취소하면 결제로 적립된 포인트를 되돌린다(`Member.recordRefund`). 적립 포인트는 `Reservation.getEarnedPoints()`에 예약과 함께 기록되므로, 파일 같은 저장소 구현체로 예약을 저장하면 프로그램을 다시 켠 뒤에도 환수할 수 있다(현재 기본 저장소는 메모리). 이미 포인트를 썼다면 취소가 거부된다.
 
 ## 3. 설계 결정
 
@@ -127,8 +143,9 @@ RESERVED --취소------> CANCELLED
 4. **전부 성공 또는 전부 실패.** 모든 검증을 끝낸 뒤에 저장한다.
 5. **결제 대기 만료는 타이머 없이 처리한다.** 스레드나 스케줄러를 쓰면 코드가 복잡해지고 테스트하기 어렵다. 대신 좌석 상태를 확인하는 모든 메서드가 먼저 `releaseExpired()`로 만료된 예약을 정리한다(필요할 때 계산하는 방식). 시계(`Clock`)를 생성자로 주입해서 테스트에서 시간을 조작할 수 있다.
 6. **요금 계산은 C를 호출해서 한다.** `ReservationManager`는 총액을 받기만 하고, `ReservationService`가 `PriceService`로 계산해서 넘긴다. 결제 자체(`PaymentService`)는 아직 비어 있어 결제 성공 여부를 `completePayment()`가 받는다.
-7. **서비스 계층을 둔 이유.** 파트 사이 연결 규칙(총액 계산, 본인 확인, 포인트 적립, 상영 삭제 보호)을 한 곳에 모으면 각 파트 클래스는 자기 책임만 가진다(SRP). 파트가 바뀌어도 이 클래스만 고치면 된다.
-8. **예외 구분.** 잘못된 입력은 `IllegalArgumentException`, 상태 때문에 불가능한 경우(이미 예약된 좌석, 이미 취소된 예약)는 `IllegalStateException`.
+7. **저장소를 인터페이스로 분리.** 예약 목록을 `ReservationManager`가 직접 들고 있으면 저장 방식을 바꿀 때 규칙 코드까지 고쳐야 한다. 저장은 `ReservationRepository`에 맡기고 매니저는 규칙만 담당한다. 기존 생성자를 유지해서 다른 파트 코드는 수정하지 않았다.
+8. **서비스 계층을 둔 이유.** 파트 사이 연결 규칙(총액 계산, 본인 확인, 포인트 적립, 상영 삭제 보호)을 한 곳에 모으면 각 파트 클래스는 자기 책임만 가진다(SRP). 파트가 바뀌어도 이 클래스만 고치면 된다.
+9. **예외 구분.** 잘못된 입력은 `IllegalArgumentException`, 상태 때문에 불가능한 경우(이미 예약된 좌석, 이미 취소된 예약)는 `IllegalStateException`.
 
 ## 4. 다른 파트와의 연결
 
@@ -140,8 +157,9 @@ RESERVED --취소------> CANCELLED
 
 ## 5. 테스트
 
-`src/test/java/com/cinema/reservation/ReservationManagerTest.java` (55건, JUnit 없이 `main`으로 실행)
-`src/test/java/com/cinema/reservation/ReservationServiceTest.java` (31건): 회원·상영·요금·예약이 이어지는 통합 흐름
+`src/test/java/com/cinema/reservation/ReservationManagerTest.java` (59건, JUnit 없이 `main`으로 실행)
+`src/test/java/com/cinema/reservation/ReservationRepositoryTest.java` (22건): 저장소 동작, 저장소 교체, 상태 변경 저장 반영
+`src/test/java/com/cinema/reservation/ReservationServiceTest.java` (50건): 회원·상영·요금·예약이 이어지는 통합 흐름
 
 - 좌석 예약, 남은/예약된 좌석 조회
 - 같은 회차·같은 좌석 중복 예약 방지, 일부만 겹쳐도 전체 거부
@@ -162,8 +180,8 @@ bash run_tests.sh   # 전체 컴파일 후 모든 테스트 실행, 하나라도
 ## 6. 앞으로 할 일
 
 - 저장: 예약이 메모리에만 있어서 종료하면 사라진다. D의 `DataManager`와 연동하거나 `ReservationRepository` 인터페이스를 따로 둘지 협의 필요
+- 파일 저장: `ReservationRepository` 구현체(예: CSV)를 추가하면 예약을 파일로 저장할 수 있다. D의 `DataManager`와 형식을 맞춰야 해서 협의가 필요하다
 - 결제: `PaymentService`가 구현되면 `completePayment()`의 성공 여부를 그 결과로 대체
-- 포인트 환수: 취소 시 적립 포인트를 되돌리는 기능은 `Member`(D) 수정이 필요해서 보류
 - 회원 등급 할인: `PriceService`가 회원 정보를 받지 않아 요금에 반영되지 않음 (C와 협의 필요)
 - `SeatReservation`: 클래스 계획에 있었으나 `Reservation`이 좌석 목록을 직접 갖고 있어 만들지 않았다
 - 좌석 ID 형식(영문 한 글자 + 숫자)과 `Theater`↔`Seat` 연동 방식은 A와 확인 필요
