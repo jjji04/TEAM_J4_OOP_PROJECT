@@ -117,6 +117,58 @@ public class ReservationServiceTest {
         service.removeScreening(1);
         check("예약이 없으면 상영 삭제 가능", movies.findScreening(1) == null);
 
+        // 8. 좌석별 할인 (티켓마다 다른 PriceService)
+        setUp(new PriceService(new NoDiscountPolicy()));
+        List<PriceService> perTicket = List.of(new PriceService(new StudentDiscountPolicy()), new PriceService(new NoDiscountPolicy()));
+        Reservation pt = service.reserve(hong.getId(), 1, List.of("A1", "A2"), adultYouth(), perTicket);
+        check("좌석별 할인: 성인(학생 13500) + 청소년(할인 없음 12000) = 25500", pt.getTotalPrice() == 25500);
+        expect("할인 정보 개수가 티켓 수와 다르면 거부", IllegalArgumentException.class,
+                () -> service.reserve(hong.getId(), 1, List.of("A3"), List.of(new AdultTicket()), perTicket));
+        expect("할인 정보 없음(null) 거부", IllegalArgumentException.class,
+                () -> service.reserve(hong.getId(), 1, List.of("A3"), List.of(new AdultTicket()), null));
+        check("거부된 예약은 좌석을 잡지 않음", service.getAvailableSeats(1).size() == 2);
+
+        // 9. 취소 시 포인트 환수
+        setUp(new PriceService(new NoDiscountPolicy()));
+        Reservation rf = service.reserve(hong.getId(), 1, List.of("A1", "A2"), adultYouth());
+        service.completePayment(hong.getId(), rf.getReservationId(), true);
+        check("결제 후 포인트 적립", hong.getPoints() > 0 && hong.getTotalPaidAmount() == 27000);
+        service.cancel(hong.getId(), rf.getReservationId());
+        check("확정 예약 취소 시 포인트 환수", hong.getPoints() == 0);
+        check("확정 예약 취소 시 누적 결제금액 환수", hong.getTotalPaidAmount() == 0);
+        check("환수 후 예약 CANCELLED, 좌석 해제", rf.getStatus() == ReservationStatus.CANCELLED
+                && service.getAvailableSeats(1).size() == 4);
+        expect("이미 취소된 예약 재취소 거부", IllegalStateException.class,
+                () -> service.cancel(hong.getId(), rf.getReservationId()));
+        check("재취소 시도해도 포인트가 이중 환수되지 않음", hong.getPoints() == 0 && hong.getTotalPaidAmount() == 0);
+
+        Reservation pending = service.reserve(hong.getId(), 1, List.of("A1"), List.of(new AdultTicket()));
+        service.cancel(hong.getId(), pending.getReservationId());
+        check("결제 전(PENDING) 취소는 환수 없이 성공", pending.getStatus() == ReservationStatus.CANCELLED
+                && hong.getPoints() == 0 && hong.getTotalPaidAmount() == 0);
+
+        // 10. 포인트를 이미 쓴 예약은 취소(환수) 불가
+        setUp(new PriceService(new NoDiscountPolicy()));
+        Movie big = new Movie(2, "큰 영화", 100, "드라마");
+        movies.addMovie(big);
+        List<String> ids = new java.util.ArrayList<>();
+        List<Ticket> many = new java.util.ArrayList<>();
+        for (int i = 1; i <= 8; i++) {
+            ids.add("C" + i);
+            many.add(new AdultTicket());
+        }
+        Theater bigTheater = new Theater(2, "2관", ids);
+        movies.addTheater(bigTheater);
+        movies.addScreening(new Screening(3, big, bigTheater, LocalDateTime.now().plusDays(2)));
+        Reservation spent = service.reserve(hong.getId(), 3, ids, many);
+        service.completePayment(hong.getId(), spent.getReservationId(), true);
+        check("8석 결제 후 사용 가능 포인트 보유(1000P 이상)", hong.canUsePoints());
+        hong.usePoints(100);
+        expect("적립 포인트를 이미 쓴 예약은 취소 거부", IllegalStateException.class,
+                () -> service.cancel(hong.getId(), spent.getReservationId()));
+        check("취소 거부 시 예약과 좌석 유지", spent.getStatus() == ReservationStatus.RESERVED
+                && service.getAvailableSeats(3).isEmpty());
+
         System.out.println("\n통과 " + passed + "건, 실패 없음");
     }
 
