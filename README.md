@@ -79,13 +79,15 @@ bash run_tests.sh
 
 ## 6. OOP 적용 내용
 
-| 원리 | 적용 클래스 | 적용 이유 |
+| 원리 | 적용 클래스와 메서드 | 적용 이유 |
 |---|---|---|
-| 은닉성 | `Member`, `Reservation`, `Seat` | `Member`는 포인트와 누적 결제금액을 `recordPayment`, `usePoints`, `recordRefund`로만 바꿀 수 있어 음수 포인트 같은 잘못된 상태를 막고, 비밀번호는 해시만 보관하며 getter가 없다. `Reservation`은 필드를 `private final`로 두고 리스트를 복사해 보관하며 `unmodifiableList`로 돌려주고, 상태는 `confirm()`, `cancel()`로만 바뀐다. `Seat`은 불변 객체다. |
-| 상속성 | `Ticket` ← `AdultTicket`, `YouthTicket` | 티켓 종류마다 기본 요금과 이름만 다르고 나머지 사용 방식은 같다. 새 티켓 종류는 `Ticket`을 상속해 추가한다. |
-| 다형성 | `Reservation`의 `List<Ticket>`, `PriceService`의 `Ticket`과 `DiscountPolicy` 사용 | 예약과 요금 계산은 어떤 티켓, 어떤 할인 정책이 오든 부모 타입으로 같은 코드를 쓴다. 성인과 청소년 티켓을 섞어 한 번에 예약할 수 있다. |
-| 추상성 | `Ticket`(추상 클래스), `DiscountPolicy`(인터페이스) | 티켓은 `getBasePrice()`, `getType()`을 하위 클래스가 구현하게 하고, 할인은 `discount(basePrice)` 규약만 정해 두어 정책을 바꿔 끼울 수 있다(`NoDiscountPolicy`, `StudentDiscountPolicy`). |
-| 그 외 | `MembershipGrade`, `ReservationStatus`(enum) | 등급별 적립률을 enum이 갖고, 예약 상태는 enum으로 한정한다. 회원 유형을 상속 대신 enum으로 처리한 것은 `Member`의 설계 메모에 근거가 있다. |
+| 은닉성 | `Member`: 필드 전부 `private`, `recordPayment()`, `usePoints()`, `recordRefund()`, `matchesPassword()` | 포인트와 누적 결제금액을 메서드로만 바꿀 수 있어 음수 포인트 같은 잘못된 상태를 막는다. 비밀번호는 해시만 보관하고 getter를 두지 않아 `matchesPassword()`로 확인만 가능하다. |
+| | `Reservation`: `private final` 필드, 생성자의 리스트 복사, `getSeats()`·`getTickets()`의 `unmodifiableList`, `confirm()`, `cancel()`, `isActive()` | 바깥에서 좌석과 티켓 목록을 바꿔 예약 내용을 몰래 바꾸지 못하게 한다. `setStatus()`가 없어서 상태는 `confirm()`, `cancel()`로만 정해진 순서대로 바뀐다. |
+| | `Seat`: `private final` 필드, 불변 객체 | 좌석의 위치 정보가 만들어진 뒤 바뀌지 않게 한다. |
+| 상속성 | `Ticket` ← `AdultTicket`, `YouthTicket` (`getBasePrice()`, `getType()` 오버라이딩) | 티켓 종류마다 기본 요금과 이름만 다르고 사용 방식은 같다. 새 티켓 종류는 `Ticket`을 상속해 추가한다. |
+| 다형성 | `Reservation.getTickets()`의 `List<Ticket>`, `PriceService.calculatePrice(Ticket)`, `DiscountPolicy.discount(int)` 호출 | 예약과 요금 계산은 어떤 티켓, 어떤 할인 정책이 오든 부모 타입으로 같은 코드를 쓴다. 성인과 청소년 티켓을 섞어 한 번에 예약할 수 있다. |
+| 추상성 | `Ticket`(추상 클래스, 추상 메서드 `getBasePrice()`, `getType()`), `DiscountPolicy`(인터페이스, `discount()`) | 하위 클래스가 구현할 규약만 정해 두고, 할인 정책을 `NoDiscountPolicy`, `StudentDiscountPolicy`처럼 바꿔 끼울 수 있게 한다. |
+| 그 외 | `MembershipGrade.calculatePoints()`, `MembershipGrade.of()`, `ReservationStatus` (enum) | 등급별 적립률과 판정 규칙을 enum이 갖고, 예약 상태는 enum으로 한정한다. 회원 유형을 상속 대신 enum으로 처리한 이유는 `Member`의 설계 메모에 적혀 있다. |
 
 **책임 분리(SRP)**: 좌석 ID를 `Seat`으로 바꾸는 일은 `SeatManager`, 좌석 점유와 예약 규칙은 `ReservationManager`, 회원·상영·요금·예약을 이어 주는 일은 `ReservationService`, 웹 요청 처리는 `app` 패키지가 맡는다.
 
@@ -108,15 +110,29 @@ bash run_tests.sh
 
 ## 8. 기능 테스트 결과
 
-`bash run_tests.sh` 결과 (A, C, D 브랜치와 웹을 합친 상태에서 확인).
+`bash run_tests.sh`로 자동 실행한 결과이고, 웹 화면은 서버를 띄워 직접 요청해서 확인했다. (A, C, D 브랜치와 웹을 합친 상태 기준)
 
-| 테스트 | 건수 | 결과 | 주요 내용 |
+| 기능 | 예상 결과 | 실제 결과 | 근거 |
 |---|---|---|---|
-| `ReservationManagerTest` | 55 | 통과 | 좌석 예약, 같은 회차 중복 예약 방지, 일부만 겹쳐도 전체 거부, 다른 회차는 허용, 입력 검증, 취소 후 재예약, 결제 성공/실패, 여러 좌석·여러 티켓, 결제 대기 자동 만료 |
-| `ReservationServiceTest` | 45 | 통과 | 할인 정책별 총액, 결제 성공 시 포인트 적립과 중복 적립 방지, 결제 실패 시 좌석 해제, 남의 예약 처리 거부, 지난 상영 거부, 예약 있는 상영 삭제 거부, 좌석별 할인, 취소 시 포인트 환수 |
-| `WebReservationAdapterTest` | 19 | 통과 | 웹 흐름(예약 → 결제 → 확정 → 취소)이 B 파트 서비스를 거쳐 동작 |
+| 좌석 예약 | 선택한 좌석이 결제 대기(`PENDING`)로 잡히고 다른 회차 좌석은 영향이 없다 | 예상과 같음 | `ReservationManagerTest` |
+| 중복 예약 방지 | 같은 회차, 같은 좌석은 거부된다. 일부만 겹쳐도 전체가 거부되고 아무것도 저장되지 않는다 | 예상과 같음. 동시에 두 요청을 보내도 한 명만 성공 | `ReservationManagerTest`, 웹 확인 |
+| 다른 회차의 같은 좌석 | 예약된다 | 예상과 같음 | `ReservationManagerTest` |
+| 입력 검증 | 없는 좌석, 같은 좌석 두 번 선택, 좌석 수와 티켓 수 불일치, 좌석 없음이 거부된다 | 예상과 같음 | `ReservationManagerTest`, 웹 확인 |
+| 여러 좌석·여러 티켓 | 성인과 청소년을 섞어 한 번에 예약되고 좌석 순서대로 티켓이 대응된다 | 예상과 같음 | `ReservationManagerTest` |
+| 결제 성공 | `PENDING`이 `RESERVED`가 되고 포인트가 적립된다. 같은 예약을 두 번 결제해도 포인트는 한 번만 쌓인다 | 예상과 같음 | `ReservationServiceTest` |
+| 결제 실패 | 예약이 `CANCELLED`가 되고 잡아 둔 좌석이 풀리며 포인트는 늘지 않는다 | 예상과 같음 | `ReservationServiceTest` |
+| 결제 대기 만료 | 10분 안에는 좌석이 유지되고, 지나면 자동 취소되어 좌석이 풀린다. 만료된 예약은 결제 확정이 거부되고 확정된 예약은 유지된다 | 예상과 같음 (시계를 조작해서 확인) | `ReservationManagerTest` |
+| 예약 취소 | 상태만 `CANCELLED`로 바뀌고 기록은 남으며, 좌석이 다시 예약 가능하다. 재취소와 없는 예약 취소는 거부된다 | 예상과 같음 | `ReservationManagerTest`, 웹 확인 |
+| 취소 시 포인트 환수 | 확정된 예약을 취소하면 적립 포인트와 누적 결제금액이 되돌아가고, 포인트를 이미 썼다면 취소가 거부된다 | 예상과 같음 | `ReservationServiceTest`, 웹 확인 |
+| 요금 계산 | 성인 15,000원, 청소년 12,000원, 학생 할인 10%가 좌석마다 적용된다 (성인 학생 13,500 + 청소년 12,000 = 25,500) | 예상과 같음 | `ReservationServiceTest`, 웹 확인 |
+| 본인 예약만 처리 | 다른 회원이 남의 예약을 취소하거나 결제할 수 없다 | 예상과 같음 | `ReservationServiceTest`, 웹 확인 |
+| 지난 상영 예약 | 이미 시작한 상영은 거부된다 | 예상과 같음 | `ReservationServiceTest`, 웹 확인 |
+| 예약 있는 상영 삭제 | 예약이 남은 상영은 삭제가 거부된다 | 예상과 같음 | `ReservationServiceTest`, 웹 확인 |
+| 웹 예약 흐름 | 예약, 결제, 확정, 취소가 B 파트 서비스를 거쳐 동작하고 마이페이지에 `RESERVED`로 표시된다 | 예상과 같음 (수정 전에는 `PENDING`으로 표시되었음, 아래 참고) | `WebReservationAdapterTest`, 웹 확인 |
+| 회원 가입·로그인 | 중복 전화번호와 틀린 비밀번호는 거부된다 | 예상과 같음 | 웹 확인 |
+| 관리자 기능 | 영화와 상영 등록이 되고, 같은 상영관의 시간 겹침과 틀린 암호는 거부된다 | 예상과 같음 | 웹 확인 |
 
-웹 화면은 서버를 띄워서 직접 확인했다: 회원가입, 로그인, 영화·좌석 선택, 성인·청소년 혼합 예약(학생 할인 반영), 중복 좌석 거부, 남의 예약 취소 거부, 취소 후 포인트 환수와 재예약, 관리자 영화·상영 등록, 상영 시간 겹침 거부, 예약 있는 상영 삭제 거부.
+자동 테스트 건수: `ReservationManagerTest` 55건, `ReservationServiceTest` 45건, `WebReservationAdapterTest` 19건, 모두 통과. 회원 저장(`DataManager`)은 별도로 포인트 환수를 거친 회원을 저장하고 다시 불러와 포인트, 누적 결제금액, 등급, 로그인, 다음 가입 ID가 그대로 복원되는 것을 확인했다.
 
 **발견하고 수정한 오류**
 - `Reservation`이 `com.cinema.ticket.Ticket`을 import했으나 실제 패키지는 `com.cinema.pricing`이라 통합 시 컴파일되지 않았다. import를 수정했다.
