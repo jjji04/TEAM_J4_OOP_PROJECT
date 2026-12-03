@@ -110,6 +110,13 @@ public class ReservationManager {
         repository.save(reservation);
     }
 
+    /** 결제로 적립된 포인트를 예약에 기록하고 저장한다. 취소할 때 이 값으로 포인트를 되돌린다. */
+    public void recordEarnedPoints(int reservationId, int points) {
+        Reservation reservation = getExisting(reservationId);
+        reservation.recordEarnedPoints(points);
+        repository.save(reservation);
+    }
+
     /**
      * 결제 실패: 결제 대기 중인 예약을 취소(CANCELLED)해서 잡아 둔 좌석을 풀어 준다.
      * 이미 결제가 끝난 예약에는 쓸 수 없다(그 경우는 cancel()로 취소).

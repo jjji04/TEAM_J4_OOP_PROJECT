@@ -27,6 +27,8 @@ public class ReservationServiceTest {
     private static MemberManager members;
     private static MovieService movies;
     private static ReservationService service;
+    private static ReservationManager manager;
+    private static PriceService priceService;
     private static Member hong;
     private static Member kim;
 
@@ -42,7 +44,9 @@ public class ReservationServiceTest {
         movies.addTheater(theater);
         movies.addScreening(new Screening(1, movie, theater, LocalDateTime.now().plusDays(1)));
         movies.addScreening(new Screening(2, movie, theater, LocalDateTime.now().minusDays(1)));
-        service = new ReservationService(members, movies, new ReservationManager(new SeatManager()), price);
+        priceService = price;
+        manager = new ReservationManager(new SeatManager());
+        service = new ReservationService(members, movies, manager, price);
     }
 
     private static List<Ticket> adultYouth() {
@@ -169,6 +173,26 @@ public class ReservationServiceTest {
         check("취소 거부 시 예약과 좌석 유지", spent.getStatus() == ReservationStatus.RESERVED
                 && service.getAvailableSeats(3).isEmpty());
 
+        // 11. 적립 포인트는 예약에 같이 기록된다 (프로그램을 껐다 켜도 취소 시 환수할 수 있도록)
+        setUp(new PriceService(new NoDiscountPolicy()));
+        Reservation ep = service.reserve(hong.getId(), 1, List.of("A1", "A2"), adultYouth());
+        check("결제 전에는 적립 포인트 기록 없음", ep.getEarnedPoints() == 0);
+        service.completePayment(hong.getId(), ep.getReservationId(), true);
+        check("결제 후 예약에 적립 포인트가 기록됨", ep.getEarnedPoints() > 0 && ep.getEarnedPoints() == hong.getPoints());
+        ReservationService restarted = new ReservationService(members, movies, manager, priceService);
+        restarted.cancel(hong.getId(), ep.getReservationId());
+        check("서비스를 새로 만들어도(재시작 흉내) 취소 시 포인트 환수", hong.getPoints() == 0 && hong.getTotalPaidAmount() == 0);
+        check("재시작 흉내 후 취소된 예약 상태와 좌석 해제", ep.getStatus() == ReservationStatus.CANCELLED
+                && service.getAvailableSeats(1).size() == 4);
+
+        SnapshotRepository snapshots = new SnapshotRepository();
+        ReservationService snapService = new ReservationService(members, movies,
+                new ReservationManager(new SeatManager(), snapshots), priceService);
+        Reservation sp = snapService.reserve(hong.getId(), 1, List.of("A3"), List.of(new AdultTicket()));
+        snapService.completePayment(hong.getId(), sp.getReservationId(), true);
+        check("적립 포인트가 기록된 뒤 저장소에 다시 저장됨", snapshots.lastSavedEarned.get(sp.getReservationId()) == sp.getEarnedPoints()
+                && sp.getEarnedPoints() > 0);
+
         System.out.println("\n통과 " + passed + "건, 실패 없음");
     }
 
@@ -192,5 +216,32 @@ public class ReservationServiceTest {
             throw new AssertionError("실패: " + name + " (다른 예외 " + e.getClass().getSimpleName() + ": " + e.getMessage() + ")");
         }
         throw new AssertionError("실패: " + name + " (예외가 안 났음)");
+    }
+
+    /** 저장할 때마다 그 시점의 적립 포인트를 기억하는 저장소. 파일 저장 구현체가 무엇을 저장하게 되는지 확인하는 용도. */
+    private static class SnapshotRepository implements ReservationRepository {
+        private final InMemoryReservationRepository inner = new InMemoryReservationRepository();
+        final java.util.Map<Integer, Integer> lastSavedEarned = new java.util.HashMap<>();
+
+        @Override
+        public int nextId() {
+            return inner.nextId();
+        }
+
+        @Override
+        public void save(Reservation reservation) {
+            lastSavedEarned.put(reservation.getReservationId(), reservation.getEarnedPoints());
+            inner.save(reservation);
+        }
+
+        @Override
+        public Reservation findById(int reservationId) {
+            return inner.findById(reservationId);
+        }
+
+        @Override
+        public List<Reservation> findAll() {
+            return inner.findAll();
+        }
     }
 }

@@ -23,6 +23,7 @@ public class Reservation {
     private final int totalPrice;
     private final LocalDateTime reservedAt;
     private ReservationStatus status;
+    private int earnedPoints;   // 결제로 회원에게 적립된 포인트. 취소할 때 되돌리기 위해 예약에 같이 기록한다.
 
     public Reservation(int reservationId, Member member, Screening screening,
                        List<Seat> seats, List<Ticket> tickets, int totalPrice) {
@@ -88,6 +89,25 @@ public class Reservation {
 
     public ReservationStatus getStatus() {
         return status;
+    }
+
+    /** 이 예약의 결제로 적립된 포인트 (결제 전에는 0) */
+    public int getEarnedPoints() {
+        return earnedPoints;
+    }
+
+    /**
+     * 결제로 적립된 포인트를 기록한다. 결제가 확정(RESERVED)된 예약에만 기록할 수 있다.
+     * 같은 패키지(ReservationManager, ReservationService)에서만 호출한다.
+     */
+    void recordEarnedPoints(int points) {
+        if (points < 0) {
+            throw new IllegalArgumentException("적립 포인트는 0 이상이어야 합니다: " + points);
+        }
+        if (status != ReservationStatus.RESERVED) {
+            throw new IllegalStateException("결제가 확정된 예약에만 적립 포인트를 기록할 수 있습니다: " + reservationId + " (" + status + ")");
+        }
+        earnedPoints = points;
     }
 
     /** 결제가 성공했을 때 호출한다. 결제 대기(PENDING)인 예약만 확정할 수 있다. */

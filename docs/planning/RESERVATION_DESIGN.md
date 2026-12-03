@@ -133,7 +133,7 @@ RESERVED --취소------> CANCELLED
 - 본인 예약만 결제·취소할 수 있다.
 - 이미 시작한 상영은 예약할 수 없다.
 - 포인트는 결제 성공 시에만 적립되고, 같은 예약을 두 번 결제해도 중복 적립되지 않는다.
-- 취소해도 적립된 포인트는 환수하지 않는다 (D 파트 `Member`를 고치지 않기 위한 결정, 한계로 인정).
+- 확정된 예약을 취소하면 결제로 적립된 포인트를 되돌린다(`Member.recordRefund`). 적립 포인트는 `Reservation.getEarnedPoints()`에 예약과 함께 기록되므로, 파일 같은 저장소 구현체로 예약을 저장하면 프로그램을 다시 켠 뒤에도 환수할 수 있다(현재 기본 저장소는 메모리). 이미 포인트를 썼다면 취소가 거부된다.
 
 ## 3. 설계 결정
 
@@ -157,9 +157,9 @@ RESERVED --취소------> CANCELLED
 
 ## 5. 테스트
 
-`src/test/java/com/cinema/reservation/ReservationManagerTest.java` (55건, JUnit 없이 `main`으로 실행)
+`src/test/java/com/cinema/reservation/ReservationManagerTest.java` (59건, JUnit 없이 `main`으로 실행)
 `src/test/java/com/cinema/reservation/ReservationRepositoryTest.java` (22건): 저장소 동작, 저장소 교체, 상태 변경 저장 반영
-`src/test/java/com/cinema/reservation/ReservationServiceTest.java` (31건): 회원·상영·요금·예약이 이어지는 통합 흐름
+`src/test/java/com/cinema/reservation/ReservationServiceTest.java` (50건): 회원·상영·요금·예약이 이어지는 통합 흐름
 
 - 좌석 예약, 남은/예약된 좌석 조회
 - 같은 회차·같은 좌석 중복 예약 방지, 일부만 겹쳐도 전체 거부
@@ -182,7 +182,6 @@ bash run_tests.sh   # 전체 컴파일 후 모든 테스트 실행, 하나라도
 - 저장: 예약이 메모리에만 있어서 종료하면 사라진다. D의 `DataManager`와 연동하거나 `ReservationRepository` 인터페이스를 따로 둘지 협의 필요
 - 파일 저장: `ReservationRepository` 구현체(예: CSV)를 추가하면 예약을 파일로 저장할 수 있다. D의 `DataManager`와 형식을 맞춰야 해서 협의가 필요하다
 - 결제: `PaymentService`가 구현되면 `completePayment()`의 성공 여부를 그 결과로 대체
-- 포인트 환수: 취소 시 적립 포인트를 되돌리는 기능은 `Member`(D) 수정이 필요해서 보류
 - 회원 등급 할인: `PriceService`가 회원 정보를 받지 않아 요금에 반영되지 않음 (C와 협의 필요)
 - `SeatReservation`: 클래스 계획에 있었으나 `Reservation`이 좌석 목록을 직접 갖고 있어 만들지 않았다
 - 좌석 ID 형식(영문 한 글자 + 숫자)과 `Theater`↔`Seat` 연동 방식은 A와 확인 필요
