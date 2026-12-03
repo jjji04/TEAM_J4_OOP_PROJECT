@@ -8,7 +8,11 @@ import com.cinema.pricing.AdultTicket;
 import com.cinema.pricing.YouthTicket;
 import com.cinema.pricing.Ticket;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 
 /**
@@ -107,6 +111,37 @@ public class ReservationManagerTest {
                 && m.getTickets().get(0) instanceof AdultTicket);
         check("혼합 예약의 총액 보관", m.getTotalPrice() == 42000);
 
+        // 8. 결제 대기 자동 만료 (제한 시간 10분, 시계를 직접 조작해서 확인)
+        MutableClock clock = new MutableClock();
+        ReservationManager em = new ReservationManager(new SeatManager(), clock, Duration.ofMinutes(10));
+        Reservation e1 = em.reserve(member, s1, List.of("A1", "A2"), two, 30000);
+        clock.plusMinutes(9);
+        check("제한 시간 안에는 좌석 유지", !em.isAvailable(s1, "A1") && e1.getStatus() == ReservationStatus.PENDING);
+        expect("제한 시간 안에는 다른 사람이 같은 좌석 예약 불가", IllegalStateException.class,
+                () -> em.reserve(member, s1, List.of("A1"), one, 15000));
+        clock.plusMinutes(2);
+        check("제한 시간(10분) 경과 후 좌석 해제", em.isAvailable(s1, "A1") && em.isAvailable(s1, "A2"));
+        check("만료된 예약은 CANCELLED로 기록이 남음", e1.getStatus() == ReservationStatus.CANCELLED
+                && em.findById(e1.getReservationId()) == e1);
+        check("만료 후 비어 있는 좌석 4개", em.getAvailableSeats(s1).size() == 4);
+        expect("시간이 지난 예약은 결제 확정 불가", IllegalStateException.class, () -> em.confirm(e1.getReservationId()));
+        Reservation e2 = em.reserve(member, s1, List.of("A1"), one, 15000);
+        check("만료로 풀린 좌석 재예약 성공", e2.getStatus() == ReservationStatus.PENDING && !em.isAvailable(s1, "A1"));
+
+        Reservation e3 = em.reserve(member, s1, List.of("A3"), one, 15000);
+        em.confirm(e3.getReservationId());
+        clock.plusMinutes(60);
+        check("결제 확정된 예약은 시간이 지나도 유지", e3.getStatus() == ReservationStatus.RESERVED && !em.isAvailable(s1, "A3"));
+        check("결제 안 한 예약만 만료(e2)", e2.getStatus() == ReservationStatus.CANCELLED);
+        check("만료 정리 수 반환(이미 정리됨 -> 0)", em.releaseExpired() == 0);
+        Reservation e4 = em.reserve(member, s1, List.of("B1"), one, 15000);
+        clock.plusMinutes(11);
+        check("releaseExpired()가 만료 건수 반환", em.releaseExpired() == 1 && e4.getStatus() == ReservationStatus.CANCELLED);
+        check("만료된 예약에는 결제 실패 처리가 불가", throwsState(() -> em.failPayment(e4.getReservationId())));
+        check("상영 삭제 보호도 만료를 반영(확정 예약 e3 남음)", em.hasActiveReservation(s1));
+        expect("제한 시간은 양수여야 함", IllegalArgumentException.class,
+                () -> new ReservationManager(new SeatManager(), clock, Duration.ZERO));
+
         System.out.println("\n통과 " + passed + "건, 실패 없음");
     }
 
@@ -130,5 +165,38 @@ public class ReservationManagerTest {
             throw new AssertionError("실패: " + name + " (다른 예외 " + e.getClass().getSimpleName() + ")");
         }
         throw new AssertionError("실패: " + name + " (예외가 안 났음)");
+    }
+
+    private static boolean throwsState(Runnable action) {
+        try {
+            action.run();
+            return false;
+        } catch (IllegalStateException e) {
+            return true;
+        }
+    }
+
+    /** 테스트용 시계. 실제 시각에서 출발해 원하는 만큼 앞으로 보낸다. */
+    private static class MutableClock extends Clock {
+        private Instant now = Instant.now();
+
+        void plusMinutes(long minutes) {
+            now = now.plus(Duration.ofMinutes(minutes));
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneId.systemDefault();
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
     }
 }

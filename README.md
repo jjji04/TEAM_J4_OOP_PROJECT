@@ -19,12 +19,14 @@
 
 | 담당 | 이름 | 패키지 | 실제 담당 기능 |
 |---|---|---|---|
-| A | 진영 | `movie`, `app` | 영화, 상영관, 상영 회차 관리, 웹 시연 화면(`CinemaApplication`, `WebReservationAdapter`), 결제 연동 및 포인트 환수 통합 작업, A 파트 테스트 |
-| B | 정재 | `reservation` | 좌석, 예약, 취소, 결제 흐름, 결제 대기 만료, 예약 서비스(`ReservationService`) |
-| C | 재민 | `pricing` | 티켓 종류, 요금 계산, 할인 정책, 결제 시뮬레이션 |
+| A | 진영 | `movie` | 영화, 상영관, 상영 회차 관리 (원래 담당), 영화·상영관 테스트 |
+| | | `app`, `pricing`, `member` | 담당 외 추가 작업: 웹 시연 화면(`CinemaApplication`, `WebReservationAdapter`), 결제 시뮬레이션(`PaymentService`), 포인트 환수(`Member.recordRefund`), 예약 서비스에 좌석별 할인과 환수 반영 |
+| B | 정재 | `reservation` | 좌석, 예약, 취소, 결제 흐름, 결제 대기 만료, 예약 서비스(`ReservationService`), 관련 테스트, `run_tests.sh` |
+| C | 재민 | `pricing` | 티켓 종류, 요금 계산, 할인 정책 |
+| | | 통합 | 영화 코드를 `develop`에 통합하고 컴파일 오류(`Ticket` import)를 수정 |
 | D | 종현 | `member` | 회원, 로그인, 등급, 포인트, CSV 저장(`DataManager`) |
 
-> 팀원별 담당과 실제 구현 범위는 GitHub 커밋 이력으로 확인할 수 있다. 위 표는 담당자가 각자 확인해서 수정한다.
+> 위 표는 GitHub 커밋 이력을 보고 정리한 것이다. 담당자가 각자 확인해서 실제 구현 범위를 수정한다. 특히 진영의 추가 작업 범위는 본인이 확인한다.
 
 ## 3. 개발 환경
 
@@ -136,7 +138,10 @@ bash run_tests.sh
 | 회원 가입·로그인 | 중복 전화번호와 틀린 비밀번호는 거부된다 | 예상과 같음 | 웹 확인 |
 | 관리자 기능 | 영화와 상영 등록이 되고, 같은 상영관의 시간 겹침과 틀린 암호는 거부된다 | 예상과 같음 | 웹 확인 |
 
-자동 테스트 건수: `ReservationManagerTest` 55건, `ReservationServiceTest` 45건, `WebReservationAdapterTest` 19건, 모두 통과. 회원 저장(`DataManager`)은 별도로 포인트 환수를 거친 회원을 저장하고 다시 불러와 포인트, 누적 결제금액, 등급, 로그인, 다음 가입 ID가 그대로 복원되는 것을 확인했다.
+| A 영화 관리 | 등록·중복 ID·상영 충돌·삭제 보호·시간 복구·종료 시각 | 12건 (기존 수정본 기록, 통합 후 재검증 예정) | `MovieServiceTest` |
+| A 상영관 | 좌석 ID 검증 및 목록 보호 | 8건 (기존 수정본 기록, 통합 후 재검증 예정) | `TheaterTest` |
+
+기존 통합 상태의 자동 테스트 건수: `ReservationManagerTest` 55건, `ReservationServiceTest` 45건, `WebReservationAdapterTest` 19건, 모두 통과. 최종 병합 후 전체 테스트를 다시 실행해야 한다. 회원 저장(`DataManager`)은 별도로 포인트 환수를 거친 회원을 저장하고 다시 불러와 포인트, 누적 결제금액, 등급, 로그인, 다음 가입 ID가 그대로 복원되는 것을 확인했다.
 
 **발견하고 수정한 오류**
 - `Reservation`이 `com.cinema.ticket.Ticket`을 import했으나 실제 패키지는 `com.cinema.pricing`이라 통합 시 컴파일되지 않았다. import를 수정했다.
@@ -149,19 +154,17 @@ bash run_tests.sh
 - 결제는 시뮬레이션이다(`PaymentService`는 금액 검증만 한다).
 - 회원 등급은 포인트 적립률에만 쓰이고 요금에는 반영되지 않는다.
 - 한 번에 예약할 수 있는 좌석 수에 제한이 없다.
-- A, C, D 파트의 단독 테스트는 아직 없다.
+- C, D 파트의 단독 테스트는 아직 없다.
 
-| A 영화 관리 | 등록·중복 ID·상영 충돌·삭제 보호·시간 복구·종료 시각 | 12건 통과 | `MovieServiceTest` |
-| A 상영관 | 좌석 ID 검증 및 목록 보호 | 8건 통과 | `TheaterTest` |
 
 ## 9. 생성형 AI 활용
 
-> 이 항목은 팀원별로 작성한다. 아래는 B(정재) 파트다.
+> 이 항목은 팀원별로 작성한다. 아래는 B(정재) 및 A(진영) 파트다.
 
 **B 파트 (정재)**
 
 - **사용 도구**: Claude (Anthropic)
-- **활용 수준**: 4단계(바이브코딩 중심) — 확인 후 확정
+- **활용 수준**: 4단계 (바이브코딩 중심으로 프로그램 대부분을 구현)
 - **주요 활용 내용**
   - 설계: 좌석에 예약 여부를 두지 않는 구조, 예약 후 결제 흐름, 서비스 계층 분리에 대한 논의
   - 코드 생성: `SeatManager`, `ReservationManager`, `ReservationService`, 결제 대기 만료

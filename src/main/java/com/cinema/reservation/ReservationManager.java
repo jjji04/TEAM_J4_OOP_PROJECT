@@ -4,6 +4,9 @@ import com.cinema.member.Member;
 import com.cinema.movie.Screening;
 import com.cinema.pricing.Ticket;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -15,17 +18,34 @@ import java.util.Set;
  * 좌석 예약 여부는 Seat에 두지 않고, 유효한(PENDING 또는 RESERVED) 예약들을 조회해서 계산한다.
  * 그래서 예약을 취소하면(CANCELLED) 그 좌석은 자동으로 다시 예약 가능해진다.
  * 요금 계산은 C(PriceService) 책임이라 총 금액은 호출하는 쪽에서 계산해서 넘긴다.
+ *
+ * 결제 대기(PENDING) 예약은 결제 제한 시간(기본 10분) 안에 결제되지 않으면 자동으로 취소(CANCELLED)되어
+ * 잡아 둔 좌석이 풀린다. 별도 타이머 없이, 좌석을 조회하거나 예약·결제할 때마다 만료된 예약을 먼저 정리한다.
  */
 public class ReservationManager {
+    /** 결제 대기 예약이 좌석을 잡아 둘 수 있는 기본 시간 */
+    public static final Duration DEFAULT_PAYMENT_HOLD = Duration.ofMinutes(10);
+
     private final SeatManager seatManager;
+    private final Clock clock;               // 테스트에서 시간을 조작할 수 있도록 주입
+    private final Duration paymentHold;
     private final List<Reservation> reservations = new ArrayList<>();
     private int nextReservationId = 1;
 
     public ReservationManager(SeatManager seatManager) {
+        this(seatManager, Clock.systemDefaultZone(), DEFAULT_PAYMENT_HOLD);
+    }
+
+    public ReservationManager(SeatManager seatManager, Clock clock, Duration paymentHold) {
         if (seatManager == null) {
             throw new IllegalArgumentException("SeatManager가 필요합니다.");
         }
+        if (clock == null || paymentHold == null || paymentHold.isZero() || paymentHold.isNegative()) {
+            throw new IllegalArgumentException("시계와 결제 제한 시간(양수)이 필요합니다.");
+        }
         this.seatManager = seatManager;
+        this.clock = clock;
+        this.paymentHold = paymentHold;
     }
 
     /**
@@ -43,6 +63,7 @@ public class ReservationManager {
         if (seatIds == null || seatIds.isEmpty()) {
             throw new IllegalArgumentException("예약할 좌석이 한 개 이상 필요합니다.");
         }
+        releaseExpired();
         List<Seat> seats = new ArrayList<>();
         Set<Seat> requested = new HashSet<>();
         for (String seatId : seatIds) {
@@ -58,7 +79,8 @@ public class ReservationManager {
                 throw new IllegalStateException("이미 예약된 좌석입니다: " + seat);
             }
         }
-        Reservation reservation = new Reservation(nextReservationId, member, screening, seats, tickets, totalPrice);
+        Reservation reservation = new Reservation(nextReservationId, member, screening, seats, tickets, totalPrice,
+                LocalDateTime.now(clock));
         nextReservationId++;
         reservations.add(reservation);
         return reservation;
@@ -66,7 +88,12 @@ public class ReservationManager {
 
     /** 결제 성공: 결제 대기 중인 예약을 확정(RESERVED)한다. */
     public void confirm(int reservationId) {
-        getExisting(reservationId).confirm();
+        Reservation reservation = getExisting(reservationId);
+        releaseExpired();
+        if (reservation.getStatus() == ReservationStatus.CANCELLED) {
+            throw new IllegalStateException("결제 제한 시간이 지났거나 취소된 예약입니다: " + reservationId);
+        }
+        reservation.confirm();
     }
 
     /**
@@ -75,6 +102,7 @@ public class ReservationManager {
      */
     public void failPayment(int reservationId) {
         Reservation reservation = getExisting(reservationId);
+        releaseExpired();
         if (reservation.getStatus() != ReservationStatus.PENDING) {
             throw new IllegalStateException("결제 대기 상태의 예약만 결제 실패 처리할 수 있습니다: "
                     + reservationId + " (" + reservation.getStatus() + ")");
@@ -110,12 +138,14 @@ public class ReservationManager {
 
     /** 해당 상영 회차에서 이 좌석이 예약 가능한지 */
     public boolean isAvailable(Screening screening, String seatId) {
+        releaseExpired();
         Seat seat = seatManager.findSeat(screening.getTheater(), seatId);
         return !isReserved(screening, seat);
     }
 
     /** 해당 상영 회차에서 아직 비어 있는 좌석들 */
     public List<Seat> getAvailableSeats(Screening screening) {
+        releaseExpired();
         List<Seat> available = new ArrayList<>();
         for (Seat seat : seatManager.getSeats(screening.getTheater())) {
             if (!isReserved(screening, seat)) {
@@ -127,6 +157,7 @@ public class ReservationManager {
 
     /** 해당 상영 회차에서 이미 예약된 좌석들 */
     public List<Seat> getReservedSeats(Screening screening) {
+        releaseExpired();
         List<Seat> reserved = new ArrayList<>();
         for (Seat seat : seatManager.getSeats(screening.getTheater())) {
             if (isReserved(screening, seat)) {
@@ -138,6 +169,7 @@ public class ReservationManager {
 
     /** 상영 일정 삭제 전 확인용: 유효한 예약이 하나라도 있는지 */
     public boolean hasActiveReservation(Screening screening) {
+        releaseExpired();
         for (Reservation reservation : reservations) {
             if (reservation.isActive() && sameScreening(reservation.getScreening(), screening)) {
                 return true;
@@ -158,6 +190,24 @@ public class ReservationManager {
 
     public List<Reservation> getAllReservations() {
         return Collections.unmodifiableList(reservations);
+    }
+
+    /**
+     * 결제 제한 시간이 지난 결제 대기(PENDING) 예약을 취소(CANCELLED)해서 좌석을 푼다.
+     * 별도 스레드나 타이머를 쓰지 않고, 좌석 상태를 확인하기 전에 호출한다.
+     * @return 이번에 만료 처리한 예약 수
+     */
+    public int releaseExpired() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        int released = 0;
+        for (Reservation reservation : reservations) {
+            if (reservation.getStatus() == ReservationStatus.PENDING
+                    && reservation.getReservedAt().plus(paymentHold).isBefore(now)) {
+                reservation.cancel();
+                released++;
+            }
+        }
+        return released;
     }
 
     private boolean isReserved(Screening screening, Seat seat) {
