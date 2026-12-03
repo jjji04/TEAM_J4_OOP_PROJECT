@@ -68,6 +68,11 @@ public class CinemaStorage {
     }
 
     /** 저장된 데이터를 불러온다. 첫 실행이라 저장된 게 없으면 false (→ 샘플 데이터를 넣으면 됨) */
+    /** 저장된 데이터(members.csv)가 있는지 */
+    public boolean hasSavedData() {
+        return dataManager.hasSavedData();
+    }
+
     public boolean load() {
         if (!dataManager.hasSavedData()) {
             return false;

@@ -8,20 +8,12 @@ import java.util.*;
 
 /** Web facade: all reservations and seat occupancy belong to B's managers. */
 public final class WebReservationAdapter {
-    private final ReservationManager manager;
+    private final ReservationManager manager = new ReservationManager(new SeatManager());
     private final ReservationService service;
     private final MovieService movies;
     public WebReservationAdapter(MemberManager members, MovieService movies) {
         this.movies = movies;
-        manager = new ReservationManager(new SeatManager());
         service = new ReservationService(members, movies, manager, new PriceService());
-    }
-    /** 저장 기능(CinemaStorage)이 만든 예약 객체를 그대로 쓴다 → 저장·복원 대상과 같은 객체 */
-    public WebReservationAdapter(MovieService movies, ReservationManager manager, ReservationService service) {
-        if (movies == null || manager == null || service == null) throw new IllegalArgumentException("필요한 구성 요소가 없습니다.");
-        this.movies = movies;
-        this.manager = manager;
-        this.service = service;
     }
     public synchronized Reservation book(Member member, Screening screening, List<String> ids, List<String> types, List<String> discounts) {
         if (screening == null || ids.size() != types.size() || ids.size() != discounts.size()) throw new IllegalArgumentException("예약 정보 오류");

@@ -11,7 +11,7 @@
 - **껐다 켜도 그대로.** 웹에서 데이터가 바뀔 때마다 CSV로 저장하고, 시작할 때 불러온다. 강제 종료돼도 마지막 상태가 남는다.
 
 ```
-CinemaApplication(웹) ──> CinemaStorage ──> DataManager ──> 회원 저장 (members.csv)
+CinemaServer(실행) ──> CinemaApplication(진영, 그대로) + CinemaStorage ──> DataManager ──> 회원 저장 (members.csv)
                                 │                │
                                 │                └──> CsvStore (인터페이스)
                                 │                       ├── MovieCsvStore       (theaters/movies/screenings.csv)
@@ -89,7 +89,7 @@ PriceService (C) <── GradeDiscountPolicy implements DiscountPolicy ──감
 8. **안전한 파일 쓰기.** 임시 파일에 다 쓴 뒤 교체하므로 저장 도중 꺼져도 파일이 반쯤 지워지지 않는다. 읽을 때 깨진 줄은 경고만 하고 건너뛴다.
 9. **개인정보.** `data/` 폴더는 `data/.gitignore`로 GitHub에 올라가지 않는다. 비밀번호는 해시만 저장한다.
 10. **등급 할인은 C의 할인 정책으로 꽂는다.** `GradeDiscountPolicy implements DiscountPolicy`가 다른 할인 정책(학생/없음)을 감싸서(데코레이터) 합친다. C의 `PriceService`·B의 `reserve(…, List<PriceService>)`를 그대로 쓰므로 C·B 코드 수정이 없다.
-11. **웹 화면은 새 파일로, 기존 웹은 앞에서 길만 나눔.** `SiteHandler`가 회원·예매 주소를 새 화면 클래스로 보내고 그 밖(관리자 등)은 기존 `CinemaApplication.handle`로 넘긴다. 진영의 `CinemaApplication`은 객체 생성·불러오기·`main` 등록 3줄만 바뀐다.
+11. **팀원 웹 코드는 고치지 않고 감싼다.** 실행 클래스 `CinemaServer`가 진영의 `CinemaApplication`을 그대로 만들고, 그 영화·회원 객체에 `CinemaStorage`를 연결한 뒤 `SiteHandler`를 웹 주소에 등록한다. `SiteHandler`는 회원·예매 주소를 새 화면 클래스로 보내고 그 밖(관리자 등)은 기존 `CinemaApplication.handle`로 넘긴다. 관리자 화면의 "예약 이력 있는 상영 변경·삭제 금지"는 예약이 이제 `CinemaStorage` 쪽에 있으므로 `SiteHandler`가 넘기기 전에 확인한다. 그래서 `CinemaApplication`·`WebReservationAdapter`는 한 줄도 바뀌지 않는다(진영이 같은 파일을 크게 고쳐도 충돌 없음). 바뀐 팀 파일은 `run.sh`의 실행 클래스 이름 하나뿐이다.
 
 ## 4. 저장 파일 (`data/`)
 
@@ -115,7 +115,7 @@ PriceService (C) <── GradeDiscountPolicy implements DiscountPolicy ──감
 | A (movie) | `MovieService`의 add/find/get 메서드로 저장·복원 | 없음 |
 | B (reservation) | `ReservationManager(SeatManager, Clock, Duration)` 생성자, `reserve`/`cancel`, `ReservationService` 상속 | 없음 |
 | C (pricing) | 티켓 종류 이름(`getType()`)으로 저장, `AdultTicket`/`YouthTicket`으로 복원, `DiscountPolicy` 구현(`GradeDiscountPolicy`), `PriceService`·`PaymentService` 사용 | 없음 (티켓 종류가 늘면 `ReservationCsvStore.ticketOf`에 추가) |
-| 웹 (app) | `CinemaApplication` 3줄(객체 생성·불러오기·`main`에서 `SiteHandler` 등록), `WebReservationAdapter` 생성자 1개 추가. 회원·예매 화면은 새 파일 | 최소 |
+| 웹 (app) | `CinemaApplication`의 `members`·`movies`·`sessions`·`nextMovie`·`nextScreen`·`handle()`을 사용. 실행은 `CinemaServer`(`run.sh`의 실행 클래스만 변경) | 없음 |
 
 ## 6. 웹 화면 (D가 만든 화면)
 

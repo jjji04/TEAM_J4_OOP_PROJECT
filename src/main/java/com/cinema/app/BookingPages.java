@@ -11,6 +11,7 @@ import com.cinema.pricing.PriceService;
 import com.cinema.pricing.StudentDiscountPolicy;
 import com.cinema.pricing.Ticket;
 import com.cinema.pricing.YouthTicket;
+import com.cinema.repository.CinemaStorage;
 import com.cinema.repository.MembershipReservationService;
 import com.cinema.repository.MembershipReservationService.PaymentRecord;
 import com.cinema.reservation.Reservation;
@@ -66,18 +67,20 @@ final class BookingPages {
     }
 
     private final CinemaApplication app;
+    private final CinemaStorage storage;
     private final Map<Integer, Draft> drafts = new HashMap<>();
 
-    BookingPages(CinemaApplication app) {
+    BookingPages(CinemaApplication app, CinemaStorage storage) {
         this.app = app;
+        this.storage = storage;
     }
 
     private MembershipReservationService service() {
-        return app.storage.membershipService();
+        return storage.membershipService();
     }
 
     private ReservationManager manager() {
-        return app.storage.reservationManager();
+        return storage.reservationManager();
     }
 
     // ===================== 포스터 =====================
@@ -88,7 +91,7 @@ final class BookingPages {
             WebUi.html(x, 404, WebUi.page("없음", null, "<h1>포스터가 없습니다</h1>"));
             return;
         }
-        Path image = Posters.findImage(app.storage.dataDir().resolve("posters"), movie);
+        Path image = Posters.findImage(storage.dataDir().resolve("posters"), movie);
         if (image != null) {
             WebUi.bytes(x, Posters.contentType(image), Posters.read(image));
         } else {

@@ -1,6 +1,7 @@
 package com.cinema.app;
 
 import com.cinema.member.Member;
+import com.cinema.repository.CinemaStorage;
 import com.cinema.repository.MembershipReservationService;
 import com.cinema.repository.MembershipReservationService.PaymentRecord;
 import com.cinema.reservation.Reservation;
@@ -25,9 +26,11 @@ import static com.cinema.app.WebUi.won;
 final class MyPage {
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("M월 d일(E) HH:mm", Locale.KOREAN);
     private final CinemaApplication app;
+    private final CinemaStorage storage;
 
-    MyPage(CinemaApplication app) {
+    MyPage(CinemaApplication app, CinemaStorage storage) {
         this.app = app;
+        this.storage = storage;
     }
 
     void show(HttpExchange x) throws IOException {
@@ -37,8 +40,8 @@ final class MyPage {
             return;
         }
         WebUi.Params p = WebUi.params(x);
-        MembershipReservationService service = app.storage.membershipService();
-        app.storage.reservationManager().releaseExpired();
+        MembershipReservationService service = storage.membershipService();
+        storage.reservationManager().releaseExpired();
         List<Reservation> list = new ArrayList<>(service.getMyReservations(me.getId()));
         list.sort((a, b) -> Integer.compare(b.getReservationId(), a.getReservationId())); // 최신 예매 먼저
 
@@ -89,7 +92,7 @@ final class MyPage {
         }
         int id = WebUi.params(x).getInt("id", -1);
         try {
-            app.storage.membershipService().cancel(me.getId(), id);
+            storage.membershipService().cancel(me.getId(), id);
             WebUi.redirect(x, "/mypage?ok=" + WebUi.url("예매번호 " + id + " 취소 완료. 좌석이 다시 열렸어요."));
         } catch (RuntimeException e) {
             WebUi.redirect(x, "/mypage?err=" + WebUi.url(e.getMessage()));

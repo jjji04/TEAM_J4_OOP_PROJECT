@@ -41,7 +41,7 @@
 ├── run.sh                     웹 시연 실행 스크립트
 ├── run_tests.sh               전체 컴파일 후 모든 테스트 실행
 ├── src/main/java/com/cinema/
-│   ├── app/                   웹 서버와 화면 (CinemaApplication, WebReservationAdapter, SiteHandler, AuthPages, BookingPages, MyPage, AccountPage, WebUi, Posters)
+│   ├── app/                   웹 서버와 화면 (CinemaApplication, WebReservationAdapter / 실행: CinemaServer, 회원·예매 화면: SiteHandler, AuthPages, BookingPages, MyPage, AccountPage, WebUi, Posters)
 │   ├── movie/                 Movie, Theater, Screening, MovieService
 │   ├── pricing/               Ticket, AdultTicket, YouthTicket, DiscountPolicy, PriceService, PaymentService
 │   ├── repository/            회원 혜택 예약·CSV 저장 (MembershipReservationService, CinemaStorage, CsvStore, MovieCsvStore, ReservationCsvStore, CsvUtil)
@@ -67,6 +67,7 @@ bash run.sh
 
 브라우저에서 http://localhost:8080 에 접속한다. 포트가 겹치면 `PORT=8081 bash run.sh`로 실행하고 http://localhost:8081 에 접속한다.
 
+- IntelliJ에서는 `com.cinema.app.CinemaServer`의 `main`을 실행한다(`run.sh`도 이 클래스를 실행). 데이터는 프로젝트의 `data/` 폴더에 저장된다.
 - 영화의 상영 시간을 누르면 먼저 로그인 화면이 나온다. 아래 "회원가입"에서 아이디(영문으로 시작, 영문·숫자 4~16자)·비밀번호·이름·생년월일·전화번호를 입력하면 바로 로그인되고, 다음부터는 **아이디 또는 전화번호**로 로그인한다. 아이디 찾기·비밀번호 찾기도 로그인 화면에 있다.
 - 좌석 선택(최대 8석, 처음 고른 좌석이 본인 좌석이며 생년월일로 청소년/성인 요금 자동 적용) → 결제 화면에서 등급 할인 확인·포인트 사용 → 예매 완료 → 마이페이지에서 취소 순서로 시연한다. 포스터는 장르별로 자동으로 그려지고, `data/posters/영화번호.jpg`(또는 `영화제목.png`)를 넣으면 그 이미지를 쓴다.
 - 관리자 화면은 `/admin`이고 기본 암호는 `admin1234`다. 환경변수 `CINEMA_ADMIN_PASSWORD`로 바꿀 수 있다.
