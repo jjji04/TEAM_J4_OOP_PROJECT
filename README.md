@@ -42,7 +42,8 @@
 │   ├── app/                   웹 서버와 화면 (CinemaApplication, WebReservationAdapter)
 │   ├── movie/                 Movie, Theater, Screening, MovieService
 │   ├── pricing/               Ticket, AdultTicket, YouthTicket, DiscountPolicy, PriceService, PaymentService
-│   ├── member/                Member, MembershipGrade, MemberManager, DataManager, CsvUtil
+│   ├── member/                Member, MembershipGrade, MemberManager, DataManager
+│   ├── repository/            CSV 저장 (CinemaStorage, CsvStore, MovieCsvStore, ReservationCsvStore, CsvUtil)
 │   └── reservation/           Seat, Reservation, ReservationStatus, SeatManager, ReservationManager, ReservationService
 ├── src/test/java/com/cinema/  테스트와 시연 코드
 ├── docs/
@@ -67,7 +68,8 @@ bash run.sh
 - 회원가입(전화번호 예: `010-1234-5678`, 비밀번호 4자 이상) 후 발급된 ID(`U001` 등)로 로그인한다.
 - 영화와 상영 시간 선택, 좌석 선택, 좌석별 티켓과 학생 여부 선택, 가상 결제, 마이페이지에서 취소 순서로 시연한다.
 - 관리자 화면은 `/admin`이고 기본 암호는 `admin1234`다. 환경변수 `CINEMA_ADMIN_PASSWORD`로 바꿀 수 있다.
-- 서버는 `localhost`에서만 접속된다. 데이터는 메모리에 저장되어 서버를 다시 켜면 초기화된다.
+- 서버는 `localhost`에서만 접속된다. 회원·영화·상영·예약은 `data/` 폴더에 CSV로 저장되어 서버를 다시 켜도 유지된다(처음 실행이면 샘플 영화로 시작, 초기화하려면 `data/` 안의 csv 삭제).
+- 마이페이지의 "내 정보 · 등급 · 포인트"(`/account`)에서 등급 진행 상황, 사용 가능 포인트를 보고 이름·전화번호·비밀번호를 바꿀 수 있다.
 
 **테스트**
 
@@ -108,6 +110,16 @@ bash run_tests.sh
 
 > A, C, D 파트의 초기 설계와 최종 설계 비교는 각 담당자가 이 표에 추가한다.
 
+**D 파트 (종현)** — 자세한 근거는 `docs/planning/MEMBER_DATA_DESIGN.md`
+
+| 초기 설계 | 최종 구현 | 변경 이유 |
+|---|---|---|
+| `DataManager`가 모든 데이터를 직접 저장 | 회원만 직접 저장하고, 나머지는 `CsvStore` 인터페이스 구현체(`MovieCsvStore`, `ReservationCsvStore`)를 `addStore()`로 꽂음 | 저장할 대상이 늘어나도 `DataManager`를 고치지 않는다(OCP). `DataManager`는 무엇을 저장하는지 몰라도 된다(다형성). |
+| 예약 복원용 메서드를 B 클래스에 추가 | 저장된 예약을 B의 공개 메서드(`reserve` → `completePayment`/`cancel`)로 시간 순서대로 재생 | 다른 파트 코드를 고치지 않아 충돌이 없고, 좌석 중복 검사 같은 B의 규칙도 복원 때 그대로 지켜진다. |
+| 예약 시각은 복원하면 현재 시각이 됨 | `ReservationManager`에 주입하는 `Clock`을 `ReplayClock`으로 두고 복원 중에는 원래 예약 시각에 멈춤 | 결제 대기 10분 제한이 원래 예약 시각 기준으로 계속 적용된다. |
+| 적립 포인트 기록이 `ReservationService` 안에만 있어 저장 불가 | `PointTrackingReservationService extends ReservationService`가 `completePayment()`를 오버라이딩해 기록 | 상속·오버라이딩으로 기능만 덧붙여, 다시 켠 뒤 취소해도 정확한 포인트가 환수된다. |
+| 종료할 때 한 번 저장 | `SavingHandler`가 웹 처리기를 감싸 POST마다 저장 + 종료 훅 | IDE 정지 버튼처럼 강제 종료돼도 마지막 상태가 남는다. 웹 코드는 저장을 몰라도 된다(데코레이터). |
+
 ## 8. 기능 테스트 결과
 
 `bash run_tests.sh`로 자동 실행한 결과이고, 웹 화면은 서버를 띄워 직접 요청해서 확인했다. (A, C, D 브랜치와 웹을 합친 상태 기준)
@@ -131,8 +143,12 @@ bash run_tests.sh
 | 웹 예약 흐름 | 예약, 결제, 확정, 취소가 B 파트 서비스를 거쳐 동작하고 마이페이지에 `RESERVED`로 표시된다 | 예상과 같음 (수정 전에는 `PENDING`으로 표시되었음, 아래 참고) | `WebReservationAdapterTest`, 웹 확인 |
 | 회원 가입·로그인 | 중복 전화번호와 틀린 비밀번호는 거부된다 | 예상과 같음 | 웹 확인 |
 | 관리자 기능 | 영화와 상영 등록이 되고, 같은 상영관의 시간 겹침과 틀린 암호는 거부된다 | 예상과 같음 | 웹 확인 |
+| 등급·포인트 규칙 | 누적 10만 원 실버(3%), 30만 원 골드(5%), 적립은 결제 시점 등급 기준, 포인트는 1,000P 이상 100P 단위로 사용 | 예상과 같음 | `MemberTest` |
+| 회원 관리 | ID 자동 발급(실패한 가입은 번호 미사용), 중복 전화번호 거부, 로그인 실패 메시지가 ID·비밀번호를 구분하지 않음 | 예상과 같음 | `MemberManagerTest` |
+| 데이터 저장 | 서버를 강제 종료(kill -9)했다 켜도 회원·영화·상영·예약(상태·예약 시각)·포인트·등급이 유지되고, 다시 켠 뒤 취소해도 포인트가 정확히 환수된다 | 예상과 같음 | `DataManagerTest`, 웹 확인 |
+| 내 정보 화면 | 등급 진행, 사용 가능 포인트 표시, 이름·전화번호·비밀번호 변경(중복 번호·확인 불일치·현재 비밀번호 오류 거부) | 예상과 같음 | `AccountPageTest`, 웹 확인 |
 
-자동 테스트 건수: `ReservationManagerTest` 55건, `ReservationServiceTest` 45건, `WebReservationAdapterTest` 19건, 모두 통과. 회원 저장(`DataManager`)은 별도로 포인트 환수를 거친 회원을 저장하고 다시 불러와 포인트, 누적 결제금액, 등급, 로그인, 다음 가입 ID가 그대로 복원되는 것을 확인했다.
+자동 테스트 건수: `ReservationManagerTest` 55건, `ReservationServiceTest` 45건, `WebReservationAdapterTest` 19건, `MemberTest` 61건, `MemberManagerTest` 22건, `DataManagerTest` 68건, `AccountPageTest` 11건, 모두 통과. 회원 저장(`DataManager`)은 별도로 포인트 환수를 거친 회원을 저장하고 다시 불러와 포인트, 누적 결제금액, 등급, 로그인, 다음 가입 ID가 그대로 복원되는 것을 확인했다.
 
 **발견하고 수정한 오류**
 - `Reservation`이 `com.cinema.ticket.Ticket`을 import했으나 실제 패키지는 `com.cinema.pricing`이라 통합 시 컴파일되지 않았다. import를 수정했다.
@@ -141,11 +157,12 @@ bash run_tests.sh
 - 취소해도 적립 포인트가 남던 문제를 `recordRefund`로 해결했다.
 
 **한계**
-- 회원 저장(`DataManager`)은 구현되어 있으나 웹과 연결되어 있지 않아, 서버를 끄면 회원과 예약이 사라진다. 예약 저장은 구현하지 않았다.
+- 저장은 CSV 파일이라 여러 서버가 같은 `data/` 폴더를 동시에 쓰는 경우는 고려하지 않았다(시연용 단일 서버 기준).
+- 포인트 사용(`usePoints`)은 회원 쪽 규칙만 있고 결제 화면에는 아직 연결되지 않았다.
 - 결제는 시뮬레이션이다(`PaymentService`는 금액 검증만 한다).
 - 회원 등급은 포인트 적립률에만 쓰이고 요금에는 반영되지 않는다.
 - 한 번에 예약할 수 있는 좌석 수에 제한이 없다.
-- A, C, D 파트의 단독 테스트는 아직 없다.
+- A, C 파트의 단독 테스트는 아직 없다.
 
 ## 9. 생성형 AI 활용
 
@@ -178,6 +195,7 @@ bash run_tests.sh
 ## 10. 참고 문서
 
 - `docs/planning/RESERVATION_DESIGN.md`: B 파트 설계 문서
+- `docs/planning/MEMBER_DATA_DESIGN.md`: D 파트 설계 문서 (회원·저장)
 - `docs/planning/CLASS_PLAN.md`: 초기 클래스 계획
 - `docs/planning/TEAM_WORKFLOW.md`: 브랜치와 PR 규칙
 - `docs/testing/TEST_PLAN.md`: 테스트 계획과 결과
