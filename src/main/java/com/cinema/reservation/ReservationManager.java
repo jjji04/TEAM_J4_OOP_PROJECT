@@ -8,7 +8,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -18,6 +17,7 @@ import java.util.Set;
  * 좌석 예약 여부는 Seat에 두지 않고, 유효한(PENDING 또는 RESERVED) 예약들을 조회해서 계산한다.
  * 그래서 예약을 취소하면(CANCELLED) 그 좌석은 자동으로 다시 예약 가능해진다.
  * 요금 계산은 C(PriceService) 책임이라 총 금액은 호출하는 쪽에서 계산해서 넘긴다.
+ * 예약은 ReservationRepository에 저장한다. 어디에 저장하는지(메모리, 파일 등)는 모르고, 상태가 바뀔 때마다 save()로 알려 준다.
  *
  * 결제 대기(PENDING) 예약은 결제 제한 시간(기본 10분) 안에 결제되지 않으면 자동으로 취소(CANCELLED)되어
  * 잡아 둔 좌석이 풀린다. 별도 타이머 없이, 좌석을 조회하거나 예약·결제할 때마다 만료된 예약을 먼저 정리한다.
@@ -29,21 +29,35 @@ public class ReservationManager {
     private final SeatManager seatManager;
     private final Clock clock;               // 테스트에서 시간을 조작할 수 있도록 주입
     private final Duration paymentHold;
-    private final List<Reservation> reservations = new ArrayList<>();
-    private int nextReservationId = 1;
+    private final ReservationRepository repository;
 
+    /** 예약을 메모리에 저장하는 기본 구성 */
     public ReservationManager(SeatManager seatManager) {
-        this(seatManager, Clock.systemDefaultZone(), DEFAULT_PAYMENT_HOLD);
+        this(seatManager, new InMemoryReservationRepository(), Clock.systemDefaultZone(), DEFAULT_PAYMENT_HOLD);
     }
 
     public ReservationManager(SeatManager seatManager, Clock clock, Duration paymentHold) {
+        this(seatManager, new InMemoryReservationRepository(), clock, paymentHold);
+    }
+
+    /** 저장소를 직접 지정한다. (메모리 대신 파일 등 다른 저장 방식을 쓸 때) */
+    public ReservationManager(SeatManager seatManager, ReservationRepository repository) {
+        this(seatManager, repository, Clock.systemDefaultZone(), DEFAULT_PAYMENT_HOLD);
+    }
+
+    public ReservationManager(SeatManager seatManager, ReservationRepository repository,
+                              Clock clock, Duration paymentHold) {
         if (seatManager == null) {
             throw new IllegalArgumentException("SeatManager가 필요합니다.");
+        }
+        if (repository == null) {
+            throw new IllegalArgumentException("ReservationRepository가 필요합니다.");
         }
         if (clock == null || paymentHold == null || paymentHold.isZero() || paymentHold.isNegative()) {
             throw new IllegalArgumentException("시계와 결제 제한 시간(양수)이 필요합니다.");
         }
         this.seatManager = seatManager;
+        this.repository = repository;
         this.clock = clock;
         this.paymentHold = paymentHold;
     }
@@ -79,10 +93,9 @@ public class ReservationManager {
                 throw new IllegalStateException("이미 예약된 좌석입니다: " + seat);
             }
         }
-        Reservation reservation = new Reservation(nextReservationId, member, screening, seats, tickets, totalPrice,
+        Reservation reservation = new Reservation(repository.nextId(), member, screening, seats, tickets, totalPrice,
                 LocalDateTime.now(clock));
-        nextReservationId++;
-        reservations.add(reservation);
+        repository.save(reservation);
         return reservation;
     }
 
@@ -94,6 +107,7 @@ public class ReservationManager {
             throw new IllegalStateException("결제 제한 시간이 지났거나 취소된 예약입니다: " + reservationId);
         }
         reservation.confirm();
+        repository.save(reservation);
     }
 
     /**
@@ -108,6 +122,7 @@ public class ReservationManager {
                     + reservationId + " (" + reservation.getStatus() + ")");
         }
         reservation.cancel();
+        repository.save(reservation);
     }
 
     private Reservation getExisting(int reservationId) {
@@ -125,15 +140,11 @@ public class ReservationManager {
             throw new IllegalArgumentException("예약을 찾을 수 없습니다: " + reservationId);
         }
         reservation.cancel();
+        repository.save(reservation);
     }
 
     public Reservation findById(int reservationId) {
-        for (Reservation reservation : reservations) {
-            if (reservation.getReservationId() == reservationId) {
-                return reservation;
-            }
-        }
-        return null;
+        return repository.findById(reservationId);
     }
 
     /** 해당 상영 회차에서 이 좌석이 예약 가능한지 */
@@ -170,7 +181,7 @@ public class ReservationManager {
     /** 상영 일정 삭제 전 확인용: 유효한 예약이 하나라도 있는지 */
     public boolean hasActiveReservation(Screening screening) {
         releaseExpired();
-        for (Reservation reservation : reservations) {
+        for (Reservation reservation : repository.findAll()) {
             if (reservation.isActive() && sameScreening(reservation.getScreening(), screening)) {
                 return true;
             }
@@ -180,7 +191,7 @@ public class ReservationManager {
 
     public List<Reservation> getReservationsByMember(Member member) {
         List<Reservation> result = new ArrayList<>();
-        for (Reservation reservation : reservations) {
+        for (Reservation reservation : repository.findAll()) {
             if (reservation.getMember().getId().equals(member.getId())) {
                 result.add(reservation);
             }
@@ -189,7 +200,7 @@ public class ReservationManager {
     }
 
     public List<Reservation> getAllReservations() {
-        return Collections.unmodifiableList(reservations);
+        return repository.findAll();
     }
 
     /**
@@ -200,10 +211,11 @@ public class ReservationManager {
     public int releaseExpired() {
         LocalDateTime now = LocalDateTime.now(clock);
         int released = 0;
-        for (Reservation reservation : reservations) {
+        for (Reservation reservation : repository.findAll()) {
             if (reservation.getStatus() == ReservationStatus.PENDING
                     && reservation.getReservedAt().plus(paymentHold).isBefore(now)) {
                 reservation.cancel();
+                repository.save(reservation);
                 released++;
             }
         }
@@ -211,7 +223,7 @@ public class ReservationManager {
     }
 
     private boolean isReserved(Screening screening, Seat seat) {
-        for (Reservation reservation : reservations) {
+        for (Reservation reservation : repository.findAll()) {
             if (reservation.isActive()
                     && sameScreening(reservation.getScreening(), screening)
                     && reservation.getSeats().contains(seat)) {
