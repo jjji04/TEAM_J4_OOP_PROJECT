@@ -28,7 +28,6 @@ public class ReservationService {
     private final MovieService movieService;
     private final ReservationManager reservationManager;
     private final PriceService priceService;
-    private final java.util.Map<Integer,Integer> earnedPoints = new java.util.HashMap<>();
 
     public ReservationService(MemberManager memberManager, MovieService movieService,
                               ReservationManager reservationManager, PriceService priceService) {
@@ -75,7 +74,8 @@ public class ReservationService {
         if (paymentSucceeded) {
             reservationManager.confirm(reservationId);   // 결제 대기가 아니면 여기서 예외 -> 포인트 중복 적립 없음
             if (reservation.getTotalPrice() > 0) {
-                earnedPoints.put(reservationId, reservation.getMember().recordPayment(reservation.getTotalPrice()));
+                int earned = reservation.getMember().recordPayment(reservation.getTotalPrice());
+                reservationManager.recordEarnedPoints(reservationId, earned);   // 예약에 기록해 두어야 나중에 취소할 때 환수할 수 있다
             }
         } else {
             reservationManager.failPayment(reservationId);
@@ -87,10 +87,7 @@ public class ReservationService {
     public void cancel(String memberId, int reservationId) {
         Reservation r = findOwned(memberId, reservationId);
         if (r.getStatus() == ReservationStatus.RESERVED && r.getTotalPrice() > 0) {
-            Integer earned = earnedPoints.get(reservationId);
-            if (earned == null) throw new IllegalStateException("적립 기록 없음");
-            r.getMember().recordRefund(r.getTotalPrice(), earned);
-            earnedPoints.remove(reservationId);
+            r.getMember().recordRefund(r.getTotalPrice(), r.getEarnedPoints());   // 포인트를 이미 썼다면 여기서 예외 -> 취소 안 됨
         }
         reservationManager.cancel(reservationId);
     }

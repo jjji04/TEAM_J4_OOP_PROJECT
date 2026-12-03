@@ -142,6 +142,17 @@ public class ReservationManagerTest {
         expect("제한 시간은 양수여야 함", IllegalArgumentException.class,
                 () -> new ReservationManager(new SeatManager(), clock, Duration.ZERO));
 
+        // 9. 적립 포인트 기록
+        ReservationManager pm2 = new ReservationManager(new SeatManager());
+        Reservation ep = pm2.reserve(member, s1, List.of("A1"), one, 15000);
+        expect("결제 전(PENDING)에는 적립 포인트 기록 불가", IllegalStateException.class,
+                () -> pm2.recordEarnedPoints(ep.getReservationId(), 150));
+        pm2.confirm(ep.getReservationId());
+        expect("음수 적립 포인트 거부", IllegalArgumentException.class, () -> pm2.recordEarnedPoints(ep.getReservationId(), -1));
+        pm2.recordEarnedPoints(ep.getReservationId(), 150);
+        check("확정 후 적립 포인트 기록", ep.getEarnedPoints() == 150);
+        expect("없는 예약의 적립 포인트 기록 거부", IllegalArgumentException.class, () -> pm2.recordEarnedPoints(999, 10));
+
         System.out.println("\n통과 " + passed + "건, 실패 없음");
     }
 
