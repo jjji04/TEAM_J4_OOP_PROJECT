@@ -108,6 +108,14 @@ public final class CsvUtil {
      * @return 정상적으로 읽은 줄 수
      */
     public static int forEachRow(Path file, int columns, Consumer<List<String>> handler) throws IOException {
+        return forEachRow(file, columns, columns, handler);
+    }
+
+    /**
+     * 칸 수가 minColumns~maxColumns인 줄을 읽는다. 예전 형식 파일(칸이 더 적음)도 계속 읽기 위한 용도.
+     */
+    public static int forEachRow(Path file, int minColumns, int maxColumns, Consumer<List<String>> handler)
+            throws IOException {
         if (!Files.exists(file)) {
             return 0;
         }
@@ -118,8 +126,8 @@ public final class CsvUtil {
             if (line.isBlank()) continue;
             try {
                 List<String> fields = parseLine(line);
-                if (fields.size() != columns) {
-                    throw new IllegalArgumentException("칸 수가 " + columns + "개가 아닙니다 (" + fields.size() + "개)");
+                if (fields.size() < minColumns || fields.size() > maxColumns) {
+                    throw new IllegalArgumentException("칸 수가 맞지 않습니다 (" + fields.size() + "개)");
                 }
                 handler.accept(fields);
                 loaded++;

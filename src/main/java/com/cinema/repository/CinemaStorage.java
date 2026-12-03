@@ -8,8 +8,10 @@ import com.cinema.reservation.ReservationManager;
 import com.cinema.reservation.ReservationService;
 import com.cinema.reservation.SeatManager;
 
+import java.nio.file.Path;
+
 /**
- * 앱(웹·콘솔)에 저장 기능을 붙이는 창구 (D 담당). 앱은 이 클래스 하나만 알면 된다.
+ * 앱(웹·콘솔)에 저장 기능과 회원 혜택(포인트·등급)을 붙이는 창구 (D 담당). 앱은 이 클래스 하나만 알면 된다.
  *
  *   CinemaStorage storage = new CinemaStorage("data", members, movies);
  *   // 예약 객체는 storage가 만든 것을 쓴다 (그래야 저장·복원 대상과 같은 객체가 됨)
@@ -23,8 +25,9 @@ import com.cinema.reservation.SeatManager;
 public class CinemaStorage {
     private final ReplayClock clock = new ReplayClock();
     private final ReservationManager reservationManager;
-    private final PointTrackingReservationService reservationService;
+    private final MembershipReservationService reservationService;
     private final DataManager dataManager;
+    private final Path dataDir;
 
     public CinemaStorage(String dataDir, MemberManager memberManager, MovieService movieService) {
         this(dataDir, memberManager, movieService, new PriceService());
@@ -36,11 +39,17 @@ public class CinemaStorage {
             throw new IllegalArgumentException("필요한 구성 요소가 없습니다.");
         }
         reservationManager = new ReservationManager(new SeatManager(), clock, ReservationManager.DEFAULT_PAYMENT_HOLD);
-        reservationService = new PointTrackingReservationService(memberManager, movieService, reservationManager, priceService);
+        reservationService = new MembershipReservationService(memberManager, movieService, reservationManager, priceService);
+        this.dataDir = Path.of(dataDir);
         dataManager = new DataManager(dataDir, memberManager);
         dataManager.addStore(new MovieCsvStore(movieService));     // 영화 먼저
         dataManager.addStore(new ReservationCsvStore(memberManager, movieService,
                 reservationManager, reservationService, clock));   // 예약은 회원·영화 다음
+    }
+
+    /** 저장 폴더 (포스터 이미지 폴더 data/posters 위치 계산용) */
+    public Path dataDir() {
+        return dataDir;
     }
 
     /** 앱이 써야 하는 예약 관리자 (저장 대상과 같은 객체) */
@@ -50,6 +59,11 @@ public class CinemaStorage {
 
     /** 앱이 써야 하는 예약 서비스 (저장 대상과 같은 객체). 부모 타입으로 돌려준다 */
     public ReservationService reservationService() {
+        return reservationService;
+    }
+
+    /** 포인트 사용 결제·결제 기록 조회까지 되는 예약 서비스 (내 파트 화면용) */
+    public MembershipReservationService membershipService() {
         return reservationService;
     }
 

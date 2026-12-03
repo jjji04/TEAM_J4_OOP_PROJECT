@@ -6,6 +6,7 @@ import com.cinema.repository.CsvUtil;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,7 +32,7 @@ import java.util.Map;
  */
 public class DataManager {
     private static final String MEMBER_FILE = "members.csv";
-    private static final String MEMBER_HEADER = "id,name,phone,passwordHash,points,totalPaidAmount";
+    private static final String MEMBER_HEADER = "id,name,phone,passwordHash,points,totalPaidAmount,birthDate";
 
     private final Path dataDir;
     private final MemberManager memberManager;
@@ -121,7 +122,8 @@ public class DataManager {
                     m.getPhone(),
                     m.getPasswordHash(),
                     String.valueOf(m.getPoints()),
-                    String.valueOf(m.getTotalPaidAmount())));
+                    String.valueOf(m.getTotalPaidAmount()),
+                    m.getBirthDate() == null ? "" : m.getBirthDate().toString()));
         }
         CsvUtil.writeSafely(dataDir.resolve(MEMBER_FILE), MEMBER_HEADER, rows);
     }
@@ -134,10 +136,11 @@ public class DataManager {
             return saved; // 첫 실행
         }
         memberManager.clear();
-        int loaded = CsvUtil.forEachRow(file, 6, f -> {
+        int loaded = CsvUtil.forEachRow(file, 6, 7, f -> { // 6칸: 생년월일 추가 전 형식
             int points = Integer.parseInt(f.get(4));
             long totalPaid = Long.parseLong(f.get(5));
-            Member member = Member.restore(f.get(0), f.get(1), f.get(2), f.get(3), points, totalPaid);
+            LocalDate birth = f.size() > 6 && !f.get(6).isEmpty() ? LocalDate.parse(f.get(6)) : null;
+            Member member = Member.restore(f.get(0), f.get(1), f.get(2), f.get(3), points, totalPaid, birth);
             memberManager.restore(member);
             saved.put(member, new long[] { points, totalPaid });
         });

@@ -90,9 +90,9 @@ public class DataManagerTest {
         long hongPaid = hong.getTotalPaidAmount();
         check("결제하면 포인트 적립됨", hongPoints == 270); // 27,000원 × 1%
         check("저장소가 만든 서비스는 적립 기록을 남김",
-                ((PointTrackingReservationService) first.service).getEarnedPoints(paid.getReservationId()) == 270);
+                ((MembershipReservationService) first.service).getEarnedPoints(paid.getReservationId()) == 270);
         check("취소한 예약은 적립 기록 삭제",
-                ((PointTrackingReservationService) first.service).getEarnedPoints(cancelled.getReservationId()) == 0);
+                ((MembershipReservationService) first.service).getEarnedPoints(cancelled.getReservationId()) == 0);
 
         check("저장 성공", first.storage.save());
         for (String f : List.of("members.csv", "theaters.csv", "movies.csv", "screenings.csv", "reservations.csv")) {
@@ -208,7 +208,7 @@ public class DataManagerTest {
         Member vip2 = second.members.findById(vip.getId());
         check("불러온 뒤 실버 유지", vip2.getGrade() == MembershipGrade.SILVER);
         check("불러온 뒤 포인트 유지", vip2.getPoints() == pointsBefore);
-        PointTrackingReservationService s2 = (PointTrackingReservationService) second.service;
+        MembershipReservationService s2 = (MembershipReservationService) second.service;
         check("일반 등급 때 결제는 150P로 복원", s2.getEarnedPoints(ids.get(0)) == 150);
         check("실버 등급 때 결제는 450P로 복원", s2.getEarnedPoints(ids.get(7)) == 450);
         second.service.cancel(vip.getId(), ids.get(7));

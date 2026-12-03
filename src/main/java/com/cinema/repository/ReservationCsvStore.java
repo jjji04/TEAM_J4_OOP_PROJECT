@@ -2,7 +2,6 @@ package com.cinema.repository;
 
 import com.cinema.member.Member;
 import com.cinema.member.MemberManager;
-import com.cinema.member.MembershipGrade;
 import com.cinema.movie.MovieService;
 import com.cinema.movie.Screening;
 import com.cinema.pricing.AdultTicket;
@@ -26,9 +25,9 @@ import java.util.List;
  * [B 코드를 고치지 않는 복원 방식: 재생(replay)]
  * 저장된 예약을 번호 순서(= 시간 순서)대로 B의 공개 메서드로 "다시 한 번" 실행한다.
  *   1. ReplayClock을 원래 예약 시각에 멈춘 채 ReservationManager.reserve() → 예약 번호·예약 시각 그대로
- *   2. 상태가 RESERVED면 completePayment(성공) → 확정 + 적립 기록(취소 시 환수용)
+ *   2. 상태가 RESERVED면 ReservationManager.confirm() + 결제 기록(낸 돈·사용 포인트·적립 포인트) 복원
  *      상태가 CANCELLED면 ReservationManager.cancel()
- * 재생 중 회원 포인트가 늘어나지만, DataManager가 마지막에 회원 값을 파일에 저장된 값으로 되돌린다.
+ * 회원 포인트는 건드리지 않는다(회원 파일에 저장된 값이 그대로 기준). 결제 기록은 나중에 취소할 때 되돌릴 양이다.
  *
  * 예약은 회원·상영을 참조하므로 회원과 영화를 먼저 불러온 뒤에 불러와야 한다
  * (DataManager는 회원 → addStore 순서대로 불러온다).
@@ -36,12 +35,12 @@ import java.util.List;
 public class ReservationCsvStore implements CsvStore {
     static final String RESERVATION_FILE = "reservations.csv";
     private static final String HEADER =
-            "id,memberId,screeningId,status,reservedAt,totalPrice,earnedPoints,seatIds,ticketTypes";
+            "id,memberId,screeningId,status,reservedAt,totalPrice,earnedPoints,seatIds,ticketTypes,usedPoints";
 
     private final MemberManager memberManager;
     private final MovieService movieService;
     private final ReservationManager reservationManager;
-    private final PointTrackingReservationService reservationService;
+    private final MembershipReservationService reservationService;
     private final ReplayClock clock;
 
     /**
@@ -49,7 +48,7 @@ public class ReservationCsvStore implements CsvStore {
      * @param clock reservationManager를 만들 때 넣은 것과 같은 시계여야 예약 시각이 복원된다
      */
     public ReservationCsvStore(MemberManager memberManager, MovieService movieService,
-                               ReservationManager reservationManager, PointTrackingReservationService reservationService,
+                               ReservationManager reservationManager, MembershipReservationService reservationService,
                                ReplayClock clock) {
         if (memberManager == null || movieService == null || reservationManager == null
                 || reservationService == null || clock == null) {
@@ -75,6 +74,7 @@ public class ReservationCsvStore implements CsvStore {
             for (Seat seat : r.getSeats()) seatIds.add(seat.getSeatId());
             List<String> ticketTypes = new ArrayList<>();
             for (Ticket ticket : r.getTickets()) ticketTypes.add(ticket.getType());
+            MembershipReservationService.PaymentRecord pay = reservationService.getPayment(r.getReservationId());
             rows.add(CsvUtil.toLine(
                     String.valueOf(r.getReservationId()),
                     r.getMember().getId(),
@@ -82,9 +82,10 @@ public class ReservationCsvStore implements CsvStore {
                     r.getStatus().name(),
                     r.getReservedAt().toString(),
                     String.valueOf(r.getTotalPrice()),
-                    String.valueOf(reservationService.getEarnedPoints(r.getReservationId())),
+                    String.valueOf(pay == null ? 0 : pay.getEarnedPoints()),
                     CsvUtil.joinList(seatIds),
-                    CsvUtil.joinList(ticketTypes)));
+                    CsvUtil.joinList(ticketTypes),
+                    String.valueOf(pay == null ? 0 : pay.getUsedPoints())));
         }
         CsvUtil.writeSafely(dir.resolve(RESERVATION_FILE), HEADER, rows);
     }
@@ -93,7 +94,7 @@ public class ReservationCsvStore implements CsvStore {
     public void load(Path dir) throws IOException {
         // 1) 파일을 먼저 전부 읽어서 검사 (깨진 줄은 경고 후 제외)
         List<Row> rows = new ArrayList<>();
-        CsvUtil.forEachRow(dir.resolve(RESERVATION_FILE), 9, f -> rows.add(parse(f)));
+        CsvUtil.forEachRow(dir.resolve(RESERVATION_FILE), 9, 10, f -> rows.add(parse(f))); // 9칸: 포인트 사용 추가 전 형식
         rows.sort(Comparator.comparingInt(r -> r.id));
 
         // 2) 번호 순서대로 재생
@@ -122,6 +123,7 @@ public class ReservationCsvStore implements CsvStore {
         LocalDateTime reservedAt;
         int totalPrice;
         int earnedPoints;
+        int usedPoints;
         List<String> seatIds;
         List<Ticket> tickets;
     }
@@ -138,7 +140,8 @@ public class ReservationCsvStore implements CsvStore {
         row.reservedAt = LocalDateTime.parse(f.get(4));
         row.totalPrice = Integer.parseInt(f.get(5));
         row.earnedPoints = Integer.parseInt(f.get(6));
-        if (row.totalPrice < 0 || row.earnedPoints < 0) {
+        row.usedPoints = f.size() > 9 ? Integer.parseInt(f.get(9)) : 0;
+        if (row.totalPrice < 0 || row.earnedPoints < 0 || row.usedPoints < 0 || row.usedPoints > row.totalPrice) {
             throw new IllegalArgumentException("금액·포인트는 0 이상이어야 합니다.");
         }
         row.seatIds = CsvUtil.splitList(f.get(7));
@@ -155,34 +158,12 @@ public class ReservationCsvStore implements CsvStore {
                     + " 로 바뀜 (앞의 깨진 줄이 건너뛰어짐)");
         }
         if (row.status == ReservationStatus.RESERVED) {
-            if (row.totalPrice > 0) {
-                matchGradeForEarnedPoints(row.member, row.totalPrice, row.earnedPoints);
-            }
-            reservationService.completePayment(row.member.getId(), r.getReservationId(), true);
+            reservationManager.confirm(r.getReservationId());
+            reservationService.restorePayment(r.getReservationId(), new MembershipReservationService.PaymentRecord(
+                    row.totalPrice - row.usedPoints, row.usedPoints, row.earnedPoints));
         } else if (row.status == ReservationStatus.CANCELLED) {
             reservationManager.cancel(r.getReservationId());
         }
-    }
-
-    /**
-     * 결제를 재생할 때 원래와 똑같은 포인트가 적립 기록에 남도록, 그 적립률의 등급으로 잠깐 맞춘다.
-     * (적립 기록은 나중에 취소할 때 환수하는 양이라 정확해야 함)
-     * Member의 공개 메서드만 사용하며, 회원의 최종 값은 DataManager가 파일 값으로 되돌린다.
-     */
-    private static void matchGradeForEarnedPoints(Member member, int paidAmount, int earnedPoints) {
-        for (MembershipGrade grade : MembershipGrade.values()) {
-            if (grade.calculatePoints(paidAmount) == earnedPoints) {
-                long diff = grade.getRequiredAmount() - member.getTotalPaidAmount();
-                if (diff > 0) {
-                    member.recordPayment(Math.toIntExact(diff));
-                } else if (diff < 0) {
-                    member.recordRefund(Math.toIntExact(-diff), 0);
-                }
-                return;
-            }
-        }
-        // 어떤 등급의 적립률과도 안 맞으면 현재 등급 그대로 진행 (적립 기록이 조금 다를 수 있음)
-        System.out.println("[경고] 적립 포인트 " + earnedPoints + "P를 재현할 수 있는 등급이 없음");
     }
 
     /** 저장된 티켓 종류 이름 → 티켓 객체. (C 파트에 티켓 종류가 늘어나면 여기에도 추가) */
