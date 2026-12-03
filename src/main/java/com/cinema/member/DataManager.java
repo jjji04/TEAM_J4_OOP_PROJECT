@@ -1,27 +1,33 @@
 package com.cinema.member;
 
+import com.cinema.repository.CsvStore;
+import com.cinema.repository.CsvUtil;
+
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 프로그램 데이터를 CSV 파일로 저장·불러오기 (D 담당).
  *
- * 팀 규칙: "시작할 때 불러오고, 끝날 때 한 번에 저장" → 다른 파트 코드는 저장을 신경 쓰지 않는다.
- * Main(app)에서는 아래 세 줄만 쓰면 된다.
+ * 팀 규칙: "시작할 때 불러오고, 바뀔 때·끝날 때 저장" → 다른 파트 코드는 저장을 신경 쓰지 않는다.
+ * Main(app)에서는 아래처럼 쓰면 된다.
  *
  *   DataManager data = new DataManager("data", memberManager);
+ *   data.addStore(new MovieCsvStore(movieService));            // 영화도 저장
+ *   data.addStore(new ReservationCsvStore(...));                // 예약도 저장 (영화 다음에 추가)
  *   data.loadAll();           // 시작할 때
  *   data.enableAutoSave();    // 창을 닫거나 Ctrl+C로 꺼도 저장
  *   ...
- *   data.saveAll();           // "저장" 메뉴 / 정상 종료 시
+ *   data.saveAll();           // 데이터가 바뀔 때 / 정상 종료 시
  *
- * 왜 member 패키지에 있나: 비밀번호 해시처럼 public으로 열면 안 되는 값을
+ * 회원은 이 클래스가 직접 저장한다. 왜 member 패키지에 있나: 비밀번호 해시처럼 public으로 열면 안 되는 값을
  * package-private으로 꺼내 저장하기 위해 (캡슐화 유지).
+ * 다른 데이터(영화·예약)는 CsvStore 인터페이스 구현체에 맡긴다. DataManager는 그게 무엇인지 몰라도 된다 (다형성).
  */
 public class DataManager {
     private static final String MEMBER_FILE = "members.csv";
@@ -29,6 +35,7 @@ public class DataManager {
 
     private final Path dataDir;
     private final MemberManager memberManager;
+    private final List<CsvStore> stores = new ArrayList<>(); // 추가한 순서대로 저장·불러오기
     private boolean autoSaveEnabled = false;
 
     public DataManager(String dataDir, MemberManager memberManager) {
@@ -39,6 +46,22 @@ public class DataManager {
         this.memberManager = memberManager;
     }
 
+    /**
+     * 함께 저장할 데이터 묶음 추가. 불러올 때 회원 → 추가한 순서대로 불러오므로,
+     * 다른 데이터를 참조하는 것(예약)은 참조되는 것(영화)보다 뒤에 추가해야 한다.
+     */
+    public void addStore(CsvStore store) {
+        if (store == null) {
+            throw new IllegalArgumentException("저장 대상이 null입니다.");
+        }
+        stores.add(store);
+    }
+
+    /** 저장된 데이터가 있는지 (첫 실행이면 false → 샘플 데이터를 넣을지 판단용) */
+    public boolean hasSavedData() {
+        return Files.exists(dataDir.resolve(MEMBER_FILE));
+    }
+
     // ===================== 전체 =====================
 
     /** 모든 데이터 저장. 실패해도 프로그램은 죽지 않고 메시지만 출력 */
@@ -46,7 +69,9 @@ public class DataManager {
         try {
             Files.createDirectories(dataDir);
             saveMembers();
-            // TODO: 예약 저장 — A(Screening)·C(Ticket) 코드가 올라오면 추가
+            for (CsvStore store : stores) {
+                store.save(dataDir);
+            }
             return true;
         } catch (IOException e) {
             System.out.println("[저장 실패] " + e.getMessage());
@@ -54,13 +79,27 @@ public class DataManager {
         }
     }
 
-    /** 모든 데이터 불러오기. 파일이 없으면(첫 실행) 그냥 빈 상태로 시작 */
+    /**
+     * 모든 데이터 불러오기. 파일이 없으면(첫 실행) 그냥 빈 상태로 시작. 한 종류가 실패해도 나머지는 계속.
+     * 예약을 되살리는 과정(결제 재생)에서 회원 포인트가 바뀔 수 있으므로,
+     * 마지막에 회원 포인트·누적 결제금액을 파일에 저장된 값으로 다시 맞춘다 (파일이 최종 기준).
+     */
     public synchronized void loadAll() {
+        Map<Member, long[]> saved = new LinkedHashMap<>();
         try {
-            loadMembers();
-            // TODO: 예약 불러오기 — 회원·상영 정보를 먼저 불러온 뒤에 해야 함
+            saved = loadMembers();
         } catch (IOException e) {
-            System.out.println("[불러오기 실패] " + e.getMessage());
+            System.out.println("[불러오기 실패] 회원: " + e.getMessage());
+        }
+        for (CsvStore store : stores) {
+            try {
+                store.load(dataDir);
+            } catch (IOException | RuntimeException e) {
+                System.out.println("[불러오기 실패] " + store.name() + ": " + e.getMessage());
+            }
+        }
+        for (Map.Entry<Member, long[]> entry : saved.entrySet()) {
+            entry.getKey().restoreState((int) entry.getValue()[0], entry.getValue()[1]);
         }
     }
 
@@ -74,10 +113,9 @@ public class DataManager {
     // ===================== 회원 =====================
 
     private void saveMembers() throws IOException {
-        List<String> lines = new ArrayList<>();
-        lines.add(MEMBER_HEADER);
+        List<String> rows = new ArrayList<>();
         for (Member m : memberManager.findAll()) {
-            lines.add(CsvUtil.toLine(
+            rows.add(CsvUtil.toLine(
                     m.getId(),
                     m.getName(),
                     m.getPhone(),
@@ -85,52 +123,25 @@ public class DataManager {
                     String.valueOf(m.getPoints()),
                     String.valueOf(m.getTotalPaidAmount())));
         }
-        writeSafely(dataDir.resolve(MEMBER_FILE), lines);
+        CsvUtil.writeSafely(dataDir.resolve(MEMBER_FILE), MEMBER_HEADER, rows);
     }
 
-    private void loadMembers() throws IOException {
+    /** @return 불러온 회원별 저장값 {포인트, 누적 결제금액} (loadAll 마지막에 다시 맞추는 용도) */
+    private Map<Member, long[]> loadMembers() throws IOException {
+        Map<Member, long[]> saved = new LinkedHashMap<>();
         Path file = dataDir.resolve(MEMBER_FILE);
         if (!Files.exists(file)) {
-            return; // 첫 실행
+            return saved; // 첫 실행
         }
         memberManager.clear();
-        List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
-        int loaded = 0;
-        for (int i = 1; i < lines.size(); i++) { // 0번 줄은 제목(header)
-            String line = lines.get(i);
-            if (line.isBlank()) continue;
-            try {
-                List<String> f = CsvUtil.parseLine(line);
-                if (f.size() != 6) {
-                    throw new IllegalArgumentException("칸 수가 6개가 아닙니다 (" + f.size() + "개)");
-                }
-                Member m = Member.restore(
-                        f.get(0), f.get(1), f.get(2), f.get(3),
-                        Integer.parseInt(f.get(4)),
-                        Long.parseLong(f.get(5)));
-                memberManager.restore(m);
-                loaded++;
-            } catch (RuntimeException e) {
-                // 깨진 줄 하나 때문에 전체가 안 열리면 안 되므로, 건너뛰고 경고만
-                System.out.println("[경고] " + MEMBER_FILE + " " + (i + 1) + "번째 줄 건너뜀: " + e.getMessage());
-            }
-        }
+        int loaded = CsvUtil.forEachRow(file, 6, f -> {
+            int points = Integer.parseInt(f.get(4));
+            long totalPaid = Long.parseLong(f.get(5));
+            Member member = Member.restore(f.get(0), f.get(1), f.get(2), f.get(3), points, totalPaid);
+            memberManager.restore(member);
+            saved.put(member, new long[] { points, totalPaid });
+        });
         System.out.println("회원 " + loaded + "명 불러옴");
-    }
-
-    // ===================== 공통 =====================
-
-    /**
-     * 임시 파일에 먼저 다 쓴 뒤 원래 파일과 교체.
-     * 저장 도중 꺼져도 기존 파일이 반쯤 지워진 상태로 남지 않는다.
-     */
-    private void writeSafely(Path target, List<String> lines) throws IOException {
-        Path temp = target.resolveSibling(target.getFileName() + ".tmp");
-        Files.write(temp, lines, StandardCharsets.UTF_8);
-        try {
-            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException e) {
-            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING); // 원자적 교체 미지원 시
-        }
+        return saved;
     }
 }

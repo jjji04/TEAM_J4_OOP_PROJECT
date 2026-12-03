@@ -116,6 +116,35 @@ public class Member {
         return points >= MIN_USABLE_POINTS;
     }
 
+    /** 지금 한 번에 쓸 수 있는 최대 포인트 (100P 단위로 내림). 사용 조건이 안 되면 0 */
+    public int getUsablePoints() {
+        return canUsePoints() ? points / POINT_USE_UNIT * POINT_USE_UNIT : 0;
+    }
+
+    /** 다음 등급. 이미 최고 등급이면 null */
+    public MembershipGrade getNextGrade() {
+        return grade.next();
+    }
+
+    /** 다음 등급까지 더 결제해야 하는 금액. 최고 등급이면 0 */
+    public long getAmountToNextGrade() {
+        MembershipGrade next = grade.next();
+        return next == null ? 0 : Math.max(0, next.getRequiredAmount() - totalPaidAmount);
+    }
+
+    /**
+     * 저장 파일에 기록된 포인트·누적 결제금액으로 되돌린다 (DataManager 전용, package-private).
+     * 예약을 되살리는 과정에서 값이 바뀌어도 마지막에 저장된 값이 기준이 되도록.
+     */
+    void restoreState(int points, long totalPaidAmount) {
+        if (points < 0 || totalPaidAmount < 0) {
+            throw new IllegalArgumentException("포인트·누적 결제금액은 0 이상이어야 합니다.");
+        }
+        this.points = points;
+        this.totalPaidAmount = totalPaidAmount;
+        updateGrade();
+    }
+
     private void updateGrade() {
         grade = MembershipGrade.of(totalPaidAmount);
     }

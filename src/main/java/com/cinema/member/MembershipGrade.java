@@ -8,20 +8,33 @@ package com.cinema.member;
  * → 등급이 바뀌어도 객체를 새로 만들 필요가 없음 (상속이었다면 VIP 승급 시 객체 교체 필요)
  */
 public enum MembershipGrade {
-    BASIC(0, 0.01),         // 가입 시
-    SILVER(100_000, 0.03),  // 누적 결제 10만 원 이상
-    GOLD(300_000, 0.05);    // 누적 결제 30만 원 이상
+    BASIC("일반", 0, 0.01),         // 가입 시
+    SILVER("실버", 100_000, 0.03),  // 누적 결제 10만 원 이상
+    GOLD("골드", 300_000, 0.05);    // 누적 결제 30만 원 이상
+
+    private final String label;         // 화면 표시용 이름
 
     private final int requiredAmount;   // 이 등급이 되기 위한 최소 누적 결제금액(원)
     private final double pointRate;     // 결제 금액 대비 포인트 적립률
 
-    MembershipGrade(int requiredAmount, double pointRate) {
+    MembershipGrade(String label, int requiredAmount, double pointRate) {
+        this.label = label;
         this.requiredAmount = requiredAmount;
         this.pointRate = pointRate;
     }
 
+    public String getLabel() { return label; }
     public int getRequiredAmount() { return requiredAmount; }
     public double getPointRate() { return pointRate; }
+
+    /** 화면 표시용 적립률 (%) 예: SILVER → 3 */
+    public int getPointPercent() { return (int) Math.round(pointRate * 100); }
+
+    /** 바로 위 등급. 최고 등급이면 null */
+    public MembershipGrade next() {
+        MembershipGrade[] grades = values();
+        return ordinal() + 1 < grades.length ? grades[ordinal() + 1] : null;
+    }
 
     /** 결제 금액에 대한 적립 포인트 계산 */
     public int calculatePoints(int paidAmount) {
