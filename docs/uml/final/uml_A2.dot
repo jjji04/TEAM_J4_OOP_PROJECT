@@ -1,0 +1,15 @@
+digraph G {
+rankdir=LR; splines=true; nodesep=0.35; ranksep=0.6; bgcolor="white"; pad=0.15;
+node [fontname="Malgun Gothic", fontsize=11]; edge [fontname="Malgun Gothic", fontsize=9, color="#475569", fontcolor="#334155", arrowsize=0.9];
+
+"CinemaApplication" [shape=plain, label=<<TABLE BORDER="1" COLOR="#0F9D8A" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#FFFFFF"><TR><TD BGCOLOR="#0F9D8A" ALIGN="CENTER"><FONT COLOR="white"><B>CinemaApplication</B></FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT"><FONT POINT-SIZE="10">~members: MemberManager<BR/>~movies: MovieService<BR/>~reservations: WebReservationAdapter</FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" BORDER="1" SIDES="T" COLOR="#0F9D8A"><FONT POINT-SIZE="10">+handle(HttpExchange)</FONT></TD></TR></TABLE>>];
+"WebReservationAdapter" [shape=plain, label=<<TABLE BORDER="1" COLOR="#0F9D8A" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#FFFFFF"><TR><TD BGCOLOR="#0F9D8A" ALIGN="CENTER"><FONT COLOR="white"><B>WebReservationAdapter</B></FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT"><FONT POINT-SIZE="10">-manager: ReservationManager<BR/>-service: ReservationService<BR/>-movies: MovieService</FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" BORDER="1" SIDES="T" COLOR="#0F9D8A"><FONT POINT-SIZE="10">+book(Member, Screening, List, List): Reservation<BR/>+occupied(int): Set&lt;String&gt;<BR/>+history(Member): List&lt;Reservation&gt;<BR/>+cancel(Member, int)<BR/>+hasHistory(int): boolean</FONT></TD></TR></TABLE>>];
+"ReservationService" [shape=plain, label=<<TABLE BORDER="1" COLOR="#2563EB" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" STYLE="dashed" BGCOLOR="#FFFFFF"><TR><TD><FONT COLOR="#334155"><B>ReservationService</B></FONT><FONT POINT-SIZE="9" COLOR="#64748B"> (B)</FONT></TD></TR></TABLE>>];
+"ReservationManager" [shape=plain, label=<<TABLE BORDER="1" COLOR="#2563EB" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" STYLE="dashed" BGCOLOR="#FFFFFF"><TR><TD><FONT COLOR="#334155"><B>ReservationManager</B></FONT><FONT POINT-SIZE="9" COLOR="#64748B"> (B)</FONT></TD></TR></TABLE>>];
+"SiteHandler" [shape=plain, label=<<TABLE BORDER="1" COLOR="#7C3AED" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" STYLE="dashed" BGCOLOR="#FFFFFF"><TR><TD><FONT COLOR="#334155"><B>SiteHandler</B></FONT><FONT POINT-SIZE="9" COLOR="#64748B"> (D)</FONT></TD></TR></TABLE>>];
+"WebReservationAdapter" -> "ReservationService" [arrowhead=vee, style=solid];
+"WebReservationAdapter" -> "ReservationManager" [arrowhead=vee, style=solid];
+"CinemaApplication" -> "WebReservationAdapter" [arrowhead=vee, style=solid];
+"ReservationService" -> "ReservationManager" [arrowhead=vee, style=solid];
+"SiteHandler" -> "CinemaApplication" [arrowhead=vee, style=solid];
+}

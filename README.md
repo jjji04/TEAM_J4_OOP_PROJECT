@@ -53,7 +53,7 @@
 │   └── reservation/           Seat, Reservation, ReservationStatus, SeatManager, ReservationManager, ReservationService, ReservationRepository, InMemoryReservationRepository
 ├── src/test/java/com/cinema/  테스트와 시연 코드
 ├── docs/
-│   ├── uml/                   초기 UML 설계안
+│   ├── uml/                   초기 UML 설계안(`final/`은 최종 UML 클래스 다이어그램)
 │   ├── planning/              클래스 계획, 협업 규칙, B 파트 설계 문서(RESERVATION_DESIGN.md), D 파트 설계 문서(MEMBER_DATA_DESIGN.md)
 │   └── testing/               테스트 계획과 결과
 └── WEB_RUN.md, INTEGRATION.md 웹 실행과 통합 메모
@@ -77,6 +77,20 @@ bash run.sh
 - 포스터는 장르별로 자동으로 그려진다. `data/posters/영화번호.jpg`(또는 `영화제목.png`)를 넣으면 그 이미지를 쓴다.
 - 관리자 화면은 `/admin`이고 기본 암호는 시연 전용 `admin1234`다. 환경변수 `CINEMA_ADMIN_PASSWORD`로 바꿀 수 있다.
 - 서버는 `localhost`에서만 접속된다. 회원·영화·상영·예약은 `data/` 폴더에 CSV로 저장되어 서버를 다시 켜도 유지된다(처음 실행이면 샘플 영화 3편으로 시작, 처음부터 다시 하려면 `data/`의 csv를 지운다). `data/`는 GitHub에 올라가지 않는다.
+
+**Windows에서 실행** (두 가지 중 하나)
+
+- **Git Bash를 쓰는 방법**: Git for Windows를 설치하면 함께 오는 Git Bash에서 `bash run.sh`, `bash run_tests.sh`를 그대로 쓸 수 있다.
+- **PowerShell만 쓰는 방법**:
+
+```powershell
+mkdir out
+dir src\main\java -Recurse -Filter *.java | ForEach-Object FullName | Out-File -Encoding ascii out\sources.txt
+javac --release 17 -encoding UTF-8 -d out "@out\sources.txt"
+java "-Dcinema.port=8080" -cp out com.cinema.app.CinemaServer
+```
+
+PowerShell에서는 `-D` 옵션을 따옴표로 감싸야 한다(감싸지 않으면 `.port=8080`을 찾을 수 없다는 오류가 난다). 포트를 바꾸려면 `"-Dcinema.port=8081"`로 실행한다. 한글이 깨져 보이면 `java "-Dfile.encoding=UTF-8" "-Dstdout.encoding=UTF-8" ...`로 실행한다. Windows 11, JDK 21에서 컴파일과 서버 기동(홈·로그인·가입·관리자 화면 응답)을 확인했고, Git Bash의 `bash run_tests.sh`가 전체 통과하는 것도 확인했다.
 
 **테스트**
 
@@ -103,7 +117,7 @@ bash run_tests.sh
 
 ## 7. 객체지향 설계 개선 내용
 
-초기 설계안은 `docs/planning/CLASS_PLAN.md`와 `docs/uml/`에 있다. 구현하면서 바뀐 부분은 다음과 같다. 자세한 근거는 `docs/planning/RESERVATION_DESIGN.md`에 있다.
+초기 설계안은 `docs/planning/CLASS_PLAN.md`와 `docs/uml/`에 있고, 최종 UML 클래스 다이어그램은 `docs/uml/final/`에 있다. 구현하면서 바뀐 부분은 다음과 같다. 자세한 근거는 `docs/planning/RESERVATION_DESIGN.md`에 있다.
 
 | 초기 설계 | 최종 구현 | 변경 이유 |
 |---|---|---|
@@ -282,4 +296,5 @@ D 파트 자동 테스트: `MemberTest` 61건, `MemberManagerTest` 22건, `DataM
 - `docs/planning/CLASS_PLAN.md`: 초기 클래스 계획
 - `docs/planning/TEAM_WORKFLOW.md`: 브랜치와 PR 규칙
 - `docs/testing/TEST_PLAN.md`: 테스트 계획과 결과
+- `docs/uml/final/`: 최종 UML 클래스 다이어그램(파트별 10장). 최종 소스 코드와 대조해 클래스·필드·메서드·상속·구현 관계 209개 항목이 일치함을 확인했다
 - `WEB_RUN.md`, `INTEGRATION.md`: 웹 실행과 통합 메모

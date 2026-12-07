@@ -98,7 +98,7 @@ public class MovieService {
     public void removeScreening(int id) {
         Screening screening = findScreening(id);
         if (screening == null) throw new IllegalArgumentException("상영 일정이 없습니다.");
-        // 예약 여부는 B팀 ReservationService와 통합 후 확인해야 함
+        // 예약이 있는 상영 삭제는 ReservationService.removeScreening 과 웹 SiteHandler 가 먼저 막는다
         screenings.remove(screening);
     }
 }

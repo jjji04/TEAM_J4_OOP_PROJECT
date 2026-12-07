@@ -1,0 +1,27 @@
+digraph G {
+rankdir=TB; splines=true; nodesep=0.35; ranksep=0.6; bgcolor="white"; pad=0.15;
+node [fontname="Malgun Gothic", fontsize=11]; edge [fontname="Malgun Gothic", fontsize=9, color="#475569", fontcolor="#334155", arrowsize=0.9];
+
+"Ticket" [shape=plain, label=<<TABLE BORDER="1" COLOR="#D97706" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#FFFFFF"><TR><TD BGCOLOR="#D97706" ALIGN="CENTER"><FONT POINT-SIZE="9" COLOR="white">«abstract»</FONT><BR/><FONT COLOR="white"><B><I>Ticket</I></B></FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" BORDER="1" SIDES="T" COLOR="#D97706"><FONT POINT-SIZE="10">+getBasePrice(): int {abstract}<BR/>+getType(): String {abstract}</FONT></TD></TR></TABLE>>];
+"AdultTicket" [shape=plain, label=<<TABLE BORDER="1" COLOR="#D97706" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#FFFFFF"><TR><TD BGCOLOR="#D97706" ALIGN="CENTER"><FONT COLOR="white"><B>AdultTicket</B></FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" BORDER="1" SIDES="T" COLOR="#D97706"><FONT POINT-SIZE="10">+getBasePrice(): int<BR/>+getType(): String</FONT></TD></TR></TABLE>>];
+"YouthTicket" [shape=plain, label=<<TABLE BORDER="1" COLOR="#D97706" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#FFFFFF"><TR><TD BGCOLOR="#D97706" ALIGN="CENTER"><FONT COLOR="white"><B>YouthTicket</B></FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" BORDER="1" SIDES="T" COLOR="#D97706"><FONT POINT-SIZE="10">+getBasePrice(): int<BR/>+getType(): String</FONT></TD></TR></TABLE>>];
+"DiscountPolicy" [shape=plain, label=<<TABLE BORDER="1" COLOR="#D97706" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#FFFFFF"><TR><TD BGCOLOR="#D97706" ALIGN="CENTER"><FONT POINT-SIZE="9" COLOR="white">«interface»</FONT><BR/><FONT COLOR="white"><B><I>DiscountPolicy</I></B></FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" BORDER="1" SIDES="T" COLOR="#D97706"><FONT POINT-SIZE="10">+discount(int): int</FONT></TD></TR></TABLE>>];
+"NoDiscountPolicy" [shape=plain, label=<<TABLE BORDER="1" COLOR="#D97706" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#FFFFFF"><TR><TD BGCOLOR="#D97706" ALIGN="CENTER"><FONT COLOR="white"><B>NoDiscountPolicy</B></FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" BORDER="1" SIDES="T" COLOR="#D97706"><FONT POINT-SIZE="10">+discount(int): int</FONT></TD></TR></TABLE>>];
+"PriceService" [shape=plain, label=<<TABLE BORDER="1" COLOR="#D97706" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#FFFFFF"><TR><TD BGCOLOR="#D97706" ALIGN="CENTER"><FONT COLOR="white"><B>PriceService</B></FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT"><FONT POINT-SIZE="10">-discountPolicy: DiscountPolicy</FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" BORDER="1" SIDES="T" COLOR="#D97706"><FONT POINT-SIZE="10">+PriceService()<BR/>+PriceService(DiscountPolicy)<BR/>+calculatePrice(Ticket): int</FONT></TD></TR></TABLE>>];
+"PaymentService" [shape=plain, label=<<TABLE BORDER="1" COLOR="#D97706" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#FFFFFF"><TR><TD BGCOLOR="#D97706" ALIGN="CENTER"><FONT COLOR="white"><B>PaymentService</B></FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" BORDER="1" SIDES="T" COLOR="#D97706"><FONT POINT-SIZE="10">+pay(int)</FONT></TD></TR></TABLE>>];
+"GradeDiscountPolicy" [shape=plain, label=<<TABLE BORDER="1" COLOR="#7C3AED" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" STYLE="dashed" BGCOLOR="#FFFFFF"><TR><TD><FONT COLOR="#334155"><B>GradeDiscountPolicy</B></FONT><FONT POINT-SIZE="9" COLOR="#64748B"> (D)</FONT></TD></TR></TABLE>>];
+"ReservationService" [shape=plain, label=<<TABLE BORDER="1" COLOR="#2563EB" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" STYLE="dashed" BGCOLOR="#FFFFFF"><TR><TD><FONT COLOR="#334155"><B>ReservationService</B></FONT><FONT POINT-SIZE="9" COLOR="#64748B"> (B)</FONT></TD></TR></TABLE>>];
+"MembershipReservationService" [shape=plain, label=<<TABLE BORDER="1" COLOR="#7C3AED" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" STYLE="dashed" BGCOLOR="#FFFFFF"><TR><TD><FONT COLOR="#334155"><B>MembershipReservationService</B></FONT><FONT POINT-SIZE="9" COLOR="#64748B"> (D)</FONT></TD></TR></TABLE>>];
+"Reservation" [shape=plain, label=<<TABLE BORDER="1" COLOR="#2563EB" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" STYLE="dashed" BGCOLOR="#FFFFFF"><TR><TD><FONT COLOR="#334155"><B>Reservation</B></FONT><FONT POINT-SIZE="9" COLOR="#64748B"> (B)</FONT></TD></TR></TABLE>>];
+"AdultTicket" -> "Ticket" [arrowhead=empty, style=solid];
+"YouthTicket" -> "Ticket" [arrowhead=empty, style=solid];
+"NoDiscountPolicy" -> "DiscountPolicy" [arrowhead=empty, style=dashed];
+"GradeDiscountPolicy" -> "DiscountPolicy" [arrowhead=empty, style=dashed];
+"PriceService" -> "DiscountPolicy" [arrowhead=vee, style=solid, label="discountPolicy"];
+"PriceService" -> "Ticket" [arrowhead=vee, style=dashed, label="calculatePrice"];
+"Reservation" -> "Ticket" [arrowhead=vee, style=solid, label="1..* tickets"];
+"ReservationService" -> "PriceService" [arrowhead=vee, style=solid];
+"GradeDiscountPolicy" -> "DiscountPolicy" [arrowhead=vee, style=solid, label="inner"];
+"MembershipReservationService" -> "ReservationService" [arrowhead=empty, style=solid];
+"MembershipReservationService" -> "PaymentService" [arrowhead=vee, style=solid];
+}

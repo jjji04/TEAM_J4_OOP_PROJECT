@@ -69,12 +69,6 @@ public class CinemaApplication {
  case "/logout": m = handleLogout(x,p,post,m,token,b);
   break;
  
- case "/cancel": handleCancel(x,p,post,m,token,b);
-  break;
- 
- case "/mypage": handleMypage(x,p,post,m,token,b);
-  break;
- 
  case "/admin": handleAdmin(x,p,post,m,token,b);
   break;
  
@@ -118,18 +112,6 @@ public class CinemaApplication {
  b.append("<h1>로그아웃 완료</h1>");
  
  return m;
- 
- }
- private void handleCancel(HttpExchange x, Map<String,String> p, boolean post, Member m, String token, StringBuilder b) {
- if(!post||m==null)throw new IllegalArgumentException("로그인이 필요합니다.");
- reservations.cancel(m,n(p,"id"));
- b.append("<h1>취소 완료</h1><a href='/mypage'>예매 내역</a>");
- 
- }
- private void handleMypage(HttpExchange x, Map<String,String> p, boolean post, Member m, String token, StringBuilder b) {
- if(m==null)throw new IllegalArgumentException("로그인이 필요합니다.");
- b.append("<h1>마이페이지</h1><p>"+e(m.getName())+" · "+e(m.getGrade())+" · "+m.getPoints()+"P</p>");
- for(Reservation a:reservations.history(m))b.append("<article>"+e(a.getScreening().getMovie().getTitle())+" / "+e(a.getSeats())+" / "+a.getTotalPrice()+"원 / "+a.getStatus()+(a.isActive()?form("cancel",hidden("id",a.getReservationId()),"취소"):"")+"</article>");
  
  }
  private void handleAdmin(HttpExchange x, Map<String,String> p, boolean post, Member m, String token, StringBuilder b) {
