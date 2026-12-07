@@ -12,7 +12,6 @@ import com.cinema.pricing.AdultTicket;
 import com.cinema.pricing.NoDiscountPolicy;
 import com.cinema.pricing.PaymentService;
 import com.cinema.pricing.PriceService;
-import com.cinema.pricing.StudentDiscountPolicy;
 import com.cinema.pricing.Ticket;
 import com.cinema.pricing.YouthTicket;
 import com.cinema.repository.MembershipReservationService.PaymentRecord;
@@ -68,11 +67,11 @@ public class MembershipReservationServiceTest {
         check("BASIC 할인 0%", new GradeDiscountPolicy(MembershipGrade.BASIC).discount(15_000) == 0);
         check("SILVER 할인 5%", new GradeDiscountPolicy(MembershipGrade.SILVER).discount(15_000) == 750);
         check("GOLD 할인 10%", new GradeDiscountPolicy(MembershipGrade.GOLD).discount(12_000) == 1_200);
-        GradeDiscountPolicy both = new GradeDiscountPolicy(MembershipGrade.GOLD, new StudentDiscountPolicy());
-        check("학생 먼저, 남은 금액에 등급 할인", both.innerDiscount(15_000) == 1_500 && both.gradeDiscount(15_000) == 1_350);
-        check("합계 할인", both.discount(15_000) == 2_850);
-        check("C의 PriceService에 그대로 사용", new PriceService(both).calculatePrice(new AdultTicket()) == 12_150);
-        check("학생 없음 = NoDiscount", new GradeDiscountPolicy(MembershipGrade.SILVER, new NoDiscountPolicy()).discount(12_000) == 600);
+        GradeDiscountPolicy both = new GradeDiscountPolicy(MembershipGrade.GOLD, new NoDiscountPolicy());
+        check("기본 할인 없이 정가에 등급 할인", both.innerDiscount(15_000) == 0 && both.gradeDiscount(15_000) == 1_500);
+        check("합계 할인", both.discount(15_000) == 1_500);
+        check("C의 PriceService에 그대로 사용", new PriceService(both).calculatePrice(new AdultTicket()) == 13_500);
+        check("기본 할인 없음 = NoDiscount", new GradeDiscountPolicy(MembershipGrade.SILVER, new NoDiscountPolicy()).discount(12_000) == 600);
         expectThrows("null 등급 거부", () -> new GradeDiscountPolicy(null));
     }
 

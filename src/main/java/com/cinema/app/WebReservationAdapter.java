@@ -15,14 +15,14 @@ public final class WebReservationAdapter {
         this.movies = movies;
         service = new ReservationService(members, movies, manager, new PriceService());
     }
-    public synchronized Reservation book(Member member, Screening screening, List<String> ids, List<String> types, List<String> discounts) {
-        if (screening == null || ids.size() != types.size() || ids.size() != discounts.size()) throw new IllegalArgumentException("예약 정보 오류");
+    public synchronized Reservation book(Member member, Screening screening, List<String> ids, List<String> types) {
+        if (screening == null || ids.size() != types.size()) throw new IllegalArgumentException("예약 정보 오류");
         List<Ticket> tickets = new ArrayList<>();
         List<PriceService> prices = new ArrayList<>();
         for (int i=0; i<ids.size(); i++) {
-            if (!List.of("adult","youth").contains(types.get(i)) || !List.of("yes","no").contains(discounts.get(i))) throw new IllegalArgumentException("티켓 정보 오류");
+            if (!List.of("adult","youth").contains(types.get(i))) throw new IllegalArgumentException("티켓 정보 오류");
             tickets.add(types.get(i).equals("adult") ? new AdultTicket() : new YouthTicket());
-            prices.add(new PriceService(discounts.get(i).equals("yes") ? new StudentDiscountPolicy() : new NoDiscountPolicy()));
+            prices.add(new PriceService());
         }
         Reservation r = service.reserve(member.getId(), screening.getScreeningId(), ids, tickets, prices);
         try { new PaymentService().pay(r.getTotalPrice()); }
