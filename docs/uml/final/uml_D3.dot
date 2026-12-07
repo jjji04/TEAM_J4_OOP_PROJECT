@@ -1,0 +1,19 @@
+digraph G {
+rankdir=LR; splines=true; nodesep=0.35; ranksep=0.6; bgcolor="white"; pad=0.15;
+node [fontname="Malgun Gothic", fontsize=11]; edge [fontname="Malgun Gothic", fontsize=9, color="#475569", fontcolor="#334155", arrowsize=0.9];
+
+"CinemaServer" [shape=plain, label=<<TABLE BORDER="1" COLOR="#7C3AED" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#FFFFFF"><TR><TD BGCOLOR="#7C3AED" ALIGN="CENTER"><FONT COLOR="white"><B>CinemaServer</B></FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" BORDER="1" SIDES="T" COLOR="#7C3AED"><FONT POINT-SIZE="10">+main(String[])</FONT></TD></TR></TABLE>>];
+"SavingHandler" [shape=plain, label=<<TABLE BORDER="1" COLOR="#7C3AED" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#FFFFFF"><TR><TD BGCOLOR="#7C3AED" ALIGN="CENTER"><FONT COLOR="white"><B>SavingHandler</B></FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT"><FONT POINT-SIZE="10">-inner: HttpHandler<BR/>-storage: CinemaStorage</FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" BORDER="1" SIDES="T" COLOR="#7C3AED"><FONT POINT-SIZE="10">+handle(HttpExchange)</FONT></TD></TR></TABLE>>];
+"SiteHandler" [shape=plain, label=<<TABLE BORDER="1" COLOR="#7C3AED" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#FFFFFF"><TR><TD BGCOLOR="#7C3AED" ALIGN="CENTER"><FONT COLOR="white"><B>SiteHandler</B></FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT"><FONT POINT-SIZE="10">-app: CinemaApplication<BR/>-storage: CinemaStorage</FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" BORDER="1" SIDES="T" COLOR="#7C3AED"><FONT POINT-SIZE="10">+handle(HttpExchange)</FONT></TD></TR></TABLE>>];
+"CinemaStorage" [shape=plain, label=<<TABLE BORDER="1" COLOR="#7C3AED" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#FFFFFF"><TR><TD BGCOLOR="#7C3AED" ALIGN="CENTER"><FONT COLOR="white"><B>CinemaStorage</B></FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT"><FONT POINT-SIZE="10">-clock: ReplayClock<BR/>-reservationManager: ReservationManager<BR/>-reservationService: MembershipReservationService<BR/>-dataManager: DataManager</FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" BORDER="1" SIDES="T" COLOR="#7C3AED"><FONT POINT-SIZE="10">+save(): boolean<BR/>+load(): boolean<BR/>+enableAutoSave()<BR/>+reservationManager(): ReservationManager</FONT></TD></TR></TABLE>>];
+"HttpHandler" [shape=plain, label=<<TABLE BORDER="1" COLOR="#64748B" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" STYLE="dashed" BGCOLOR="#FFFFFF"><TR><TD><FONT POINT-SIZE="9" COLOR="#475569">«interface»</FONT><BR/><FONT COLOR="#334155"><B><I>HttpHandler</I></B></FONT></TD></TR></TABLE>>];
+"CinemaApplication" [shape=plain, label=<<TABLE BORDER="1" COLOR="#0F9D8A" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" STYLE="dashed" BGCOLOR="#FFFFFF"><TR><TD><FONT COLOR="#334155"><B>CinemaApplication</B></FONT><FONT POINT-SIZE="9" COLOR="#64748B"> (A)</FONT></TD></TR></TABLE>>];
+"SavingHandler" -> "HttpHandler" [arrowhead=empty, style=dashed];
+"SiteHandler" -> "HttpHandler" [arrowhead=empty, style=dashed];
+"SavingHandler" -> "SiteHandler" [arrowhead=vee, style=solid, label="inner"];
+"SavingHandler" -> "CinemaStorage" [arrowhead=vee, style=solid];
+"SiteHandler" -> "CinemaStorage" [arrowhead=vee, style=solid];
+"SiteHandler" -> "CinemaApplication" [arrowhead=vee, style=solid];
+"CinemaServer" -> "SavingHandler" [arrowhead=vee, style=dashed, label="create"];
+"CinemaServer" -> "CinemaStorage" [arrowhead=vee, style=dashed, label="create"];
+}

@@ -1,0 +1,16 @@
+digraph G {
+rankdir=LR; splines=true; nodesep=0.3; ranksep=0.7; bgcolor="white"; pad=0.15;
+node [fontname="Malgun Gothic", fontsize=11]; edge [fontname="Malgun Gothic", fontsize=9, color="#475569", fontcolor="#334155", arrowsize=0.9];
+
+"MembershipReservationService" [shape=plain, label=<<TABLE BORDER="1" COLOR="#7C3AED" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#FFFFFF"><TR><TD BGCOLOR="#7C3AED" ALIGN="CENTER"><FONT COLOR="white"><B>MembershipReservationService</B></FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT"><FONT POINT-SIZE="10">-reservationManager: ReservationManager<BR/>-paymentService: PaymentService<BR/>-payments: Map&lt;Integer, PaymentRecord&gt;</FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" BORDER="1" SIDES="T" COLOR="#7C3AED"><FONT POINT-SIZE="10">+checkout(String, int, int): PaymentRecord<BR/>+completePayment(String, int, boolean): Reservation<BR/>+cancel(String, int)<BR/>+getPayment(int): PaymentRecord</FONT></TD></TR></TABLE>>];
+"ReservationService" [shape=plain, label=<<TABLE BORDER="1" COLOR="#2563EB" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" STYLE="dashed" BGCOLOR="#FFFFFF"><TR><TD><FONT COLOR="#334155"><B>ReservationService</B></FONT><FONT POINT-SIZE="9" COLOR="#64748B"> (B)</FONT></TD></TR></TABLE>>];
+"PaymentService" [shape=plain, label=<<TABLE BORDER="1" COLOR="#D97706" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" STYLE="dashed" BGCOLOR="#FFFFFF"><TR><TD><FONT COLOR="#334155"><B>PaymentService</B></FONT><FONT POINT-SIZE="9" COLOR="#64748B"> (C)</FONT></TD></TR></TABLE>>];
+"ReservationManager" [shape=plain, label=<<TABLE BORDER="1" COLOR="#2563EB" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" STYLE="dashed" BGCOLOR="#FFFFFF"><TR><TD><FONT COLOR="#334155"><B>ReservationManager</B></FONT><FONT POINT-SIZE="9" COLOR="#64748B"> (B)</FONT></TD></TR></TABLE>>];
+"CinemaStorage" [shape=plain, label=<<TABLE BORDER="1" COLOR="#7C3AED" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" STYLE="dashed" BGCOLOR="#FFFFFF"><TR><TD><FONT COLOR="#334155"><B>CinemaStorage</B></FONT><FONT POINT-SIZE="9" COLOR="#64748B"> (D)</FONT></TD></TR></TABLE>>];
+"ReservationService" -> "ReservationManager" [arrowhead=vee, style=solid];
+"MembershipReservationService" -> "ReservationService" [arrowhead=empty, style=solid];
+"MembershipReservationService" -> "PaymentService" [arrowhead=vee, style=solid];
+"MembershipReservationService" -> "ReservationManager" [arrowhead=vee, style=solid];
+"CinemaStorage" -> "MembershipReservationService" [arrowhead=vee, style=solid];
+"CinemaStorage" -> "ReservationManager" [arrowhead=vee, style=solid];
+}

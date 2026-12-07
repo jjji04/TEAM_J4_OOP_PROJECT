@@ -1,0 +1,20 @@
+digraph G {
+rankdir=LR; splines=true; nodesep=0.3; ranksep=0.7; bgcolor="white"; pad=0.15;
+node [fontname="Malgun Gothic", fontsize=11]; edge [fontname="Malgun Gothic", fontsize=9, color="#475569", fontcolor="#334155", arrowsize=0.9];
+
+"ReservationService" [shape=plain, label=<<TABLE BORDER="1" COLOR="#2563EB" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#FFFFFF"><TR><TD BGCOLOR="#2563EB" ALIGN="CENTER"><FONT COLOR="white"><B>ReservationService</B></FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT"><FONT POINT-SIZE="10">-memberManager: MemberManager<BR/>-movieService: MovieService<BR/>-reservationManager: ReservationManager<BR/>-priceService: PriceService</FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" BORDER="1" SIDES="T" COLOR="#2563EB"><FONT POINT-SIZE="10">+reserve(String, int, List, List, List): Reservation<BR/>+completePayment(String, int, boolean): Reservation<BR/>+cancel(String, int)<BR/>+getAvailableSeats(int): List&lt;Seat&gt;<BR/>+getMyReservations(String): List&lt;Reservation&gt;<BR/>+removeScreening(int)</FONT></TD></TR></TABLE>>];
+"ReservationManager" [shape=plain, label=<<TABLE BORDER="1" COLOR="#2563EB" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" STYLE="dashed" BGCOLOR="#FFFFFF"><TR><TD><FONT COLOR="#334155"><B>ReservationManager</B></FONT><FONT POINT-SIZE="9" COLOR="#64748B"> (B)</FONT></TD></TR></TABLE>>];
+"MemberManager" [shape=plain, label=<<TABLE BORDER="1" COLOR="#7C3AED" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" STYLE="dashed" BGCOLOR="#FFFFFF"><TR><TD><FONT COLOR="#334155"><B>MemberManager</B></FONT><FONT POINT-SIZE="9" COLOR="#64748B"> (D)</FONT></TD></TR></TABLE>>];
+"MovieService" [shape=plain, label=<<TABLE BORDER="1" COLOR="#0F9D8A" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" STYLE="dashed" BGCOLOR="#FFFFFF"><TR><TD><FONT COLOR="#334155"><B>MovieService</B></FONT><FONT POINT-SIZE="9" COLOR="#64748B"> (A)</FONT></TD></TR></TABLE>>];
+"PriceService" [shape=plain, label=<<TABLE BORDER="1" COLOR="#D97706" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" STYLE="dashed" BGCOLOR="#FFFFFF"><TR><TD><FONT COLOR="#334155"><B>PriceService</B></FONT><FONT POINT-SIZE="9" COLOR="#64748B"> (C)</FONT></TD></TR></TABLE>>];
+"MembershipReservationService" [shape=plain, label=<<TABLE BORDER="1" COLOR="#7C3AED" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" STYLE="dashed" BGCOLOR="#FFFFFF"><TR><TD><FONT COLOR="#334155"><B>MembershipReservationService</B></FONT><FONT POINT-SIZE="9" COLOR="#64748B"> (D)</FONT></TD></TR></TABLE>>];
+"WebReservationAdapter" [shape=plain, label=<<TABLE BORDER="1" COLOR="#0F9D8A" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" STYLE="dashed" BGCOLOR="#FFFFFF"><TR><TD><FONT COLOR="#334155"><B>WebReservationAdapter</B></FONT><FONT POINT-SIZE="9" COLOR="#64748B"> (A)</FONT></TD></TR></TABLE>>];
+"WebReservationAdapter" -> "ReservationService" [arrowhead=vee, style=solid];
+"WebReservationAdapter" -> "ReservationManager" [arrowhead=vee, style=solid];
+"ReservationService" -> "ReservationManager" [arrowhead=vee, style=solid];
+"ReservationService" -> "MemberManager" [arrowhead=vee, style=solid];
+"ReservationService" -> "MovieService" [arrowhead=vee, style=solid];
+"ReservationService" -> "PriceService" [arrowhead=vee, style=solid];
+"MembershipReservationService" -> "ReservationService" [arrowhead=empty, style=solid];
+"MembershipReservationService" -> "ReservationManager" [arrowhead=vee, style=solid];
+}

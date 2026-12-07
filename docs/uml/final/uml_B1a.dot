@@ -1,0 +1,16 @@
+digraph G {
+rankdir=LR; splines=true; nodesep=0.3; ranksep=0.7; bgcolor="white"; pad=0.15;
+node [fontname="Malgun Gothic", fontsize=11]; edge [fontname="Malgun Gothic", fontsize=9, color="#475569", fontcolor="#334155", arrowsize=0.9];
+
+"Reservation" [shape=plain, label=<<TABLE BORDER="1" COLOR="#2563EB" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#FFFFFF"><TR><TD BGCOLOR="#2563EB" ALIGN="CENTER"><FONT COLOR="white"><B>Reservation</B></FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT"><FONT POINT-SIZE="10">-reservationId: int<BR/>-member: Member<BR/>-screening: Screening<BR/>-seats: List&lt;Seat&gt;<BR/>-tickets: List&lt;Ticket&gt;<BR/>-totalPrice: int<BR/>-reservedAt: LocalDateTime<BR/>-status: ReservationStatus<BR/>-earnedPoints: int</FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" BORDER="1" SIDES="T" COLOR="#2563EB"><FONT POINT-SIZE="10">+confirm()<BR/>+cancel()<BR/>+isActive(): boolean<BR/>+isConfirmed(): boolean<BR/>+getSeats(): List&lt;Seat&gt;<BR/>+getTickets(): List&lt;Ticket&gt;</FONT></TD></TR></TABLE>>];
+"Seat" [shape=plain, label=<<TABLE BORDER="1" COLOR="#2563EB" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#FFFFFF"><TR><TD BGCOLOR="#2563EB" ALIGN="CENTER"><FONT COLOR="white"><B>Seat</B></FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT"><FONT POINT-SIZE="10">-seatId: String<BR/>-row: int<BR/>-col: int</FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT" BORDER="1" SIDES="T" COLOR="#2563EB"><FONT POINT-SIZE="10">+getSeatId(): String<BR/>+getRow(): int<BR/>+getCol(): int<BR/>+equals(Object): boolean<BR/>+hashCode(): int</FONT></TD></TR></TABLE>>];
+"ReservationStatus" [shape=plain, label=<<TABLE BORDER="1" COLOR="#2563EB" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#FFFFFF"><TR><TD BGCOLOR="#2563EB" ALIGN="CENTER"><FONT POINT-SIZE="9" COLOR="white">«enum»</FONT><BR/><FONT COLOR="white"><B>ReservationStatus</B></FONT></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT"><FONT POINT-SIZE="10">PENDING<BR/>RESERVED<BR/>CANCELLED</FONT></TD></TR></TABLE>>];
+"Member" [shape=plain, label=<<TABLE BORDER="1" COLOR="#7C3AED" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" STYLE="dashed" BGCOLOR="#FFFFFF"><TR><TD><FONT COLOR="#334155"><B>Member</B></FONT><FONT POINT-SIZE="9" COLOR="#64748B"> (D)</FONT></TD></TR></TABLE>>];
+"Screening" [shape=plain, label=<<TABLE BORDER="1" COLOR="#0F9D8A" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" STYLE="dashed" BGCOLOR="#FFFFFF"><TR><TD><FONT COLOR="#334155"><B>Screening</B></FONT><FONT POINT-SIZE="9" COLOR="#64748B"> (A)</FONT></TD></TR></TABLE>>];
+"Ticket" [shape=plain, label=<<TABLE BORDER="1" COLOR="#D97706" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" STYLE="dashed" BGCOLOR="#FFFFFF"><TR><TD><FONT POINT-SIZE="9" COLOR="#475569">«abstract»</FONT><BR/><FONT COLOR="#334155"><B><I>Ticket</I></B></FONT><FONT POINT-SIZE="9" COLOR="#64748B"> (C)</FONT></TD></TR></TABLE>>];
+"Reservation" -> "Seat" [dir=both, arrowtail=odiamond, arrowhead=vee, style=solid, label="1..*"];
+"Reservation" -> "ReservationStatus" [arrowhead=vee, style=solid, label="status"];
+"Reservation" -> "Ticket" [arrowhead=vee, style=solid, label="1..* tickets"];
+"Reservation" -> "Member" [arrowhead=vee, style=solid, label="member"];
+"Reservation" -> "Screening" [arrowhead=vee, style=solid, label="screening"];
+}
