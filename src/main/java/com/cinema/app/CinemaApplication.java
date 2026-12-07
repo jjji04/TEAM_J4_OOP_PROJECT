@@ -30,11 +30,8 @@ public class CinemaApplication {
  movies.addMovie(m);
  movies.addScreening(new Screening(i,m,movies.findTheater(i),LocalDate.now().plusDays(1).atTime(18,30)));
  }}
- public static void main(String[] args)throws Exception{CinemaApplication app=new CinemaApplication();
-  HttpServer server=HttpServer.create(new InetSocketAddress("127.0.0.1",Integer.getInteger("cinema.port",8080)),0);
- server.createContext("/",app::handle);
- server.start();
- System.out.println("J4 CINEMA: http://localhost:"+server.getAddress().getPort());
+ public static void main(String[] args)throws Exception{
+  CinemaServer.main(args);
  }
  static String e(Object o){return String.valueOf(o).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;").replace("'","&#39;");
  }
@@ -70,12 +67,6 @@ public class CinemaApplication {
   break;
  
  case "/logout": m = handleLogout(x,p,post,m,token,b);
-  break;
- 
- case "/seats": handleSeats(x,p,post,m,token,b);
-  break;
- 
- case "/book": handleBook(x,p,post,m,token,b);
   break;
  
  case "/cancel": handleCancel(x,p,post,m,token,b);
@@ -127,24 +118,6 @@ public class CinemaApplication {
  b.append("<h1>로그아웃 완료</h1>");
  
  return m;
- 
- }
- private void handleSeats(HttpExchange x, Map<String,String> p, boolean post, Member m, String token, StringBuilder b) {
- Screening s=movies.findScreening(n(p,"id"));
- if(s==null)throw new IllegalArgumentException("상영 없음");
- b.append("<h1>"+e(s.getMovie().getTitle())+" · 좌석 선택</h1><p>"+e(s.getStartTime())+" / "+e(s.getTheater().getName())+"</p><div class='screen'>SCREEN</div>");
- StringBuilder f=new StringBuilder(hidden("id",s.getScreeningId())+"<div class='seats'>");
- Set<String> used=reservations.occupied(s.getScreeningId());
- for(String id:s.getTheater().getSeatIds())f.append("<label class='seat'><input type='checkbox' name='seat' value='"+e(id)+"' "+(used.contains(id)?"disabled":"")+"><span>"+e(id)+"</span></label>");
- f.append("</div><h2>좌석별 티켓 및 할인</h2><div id='ticketRows'></div><p>학생 할인은 해당 좌석의 학생 여부를 선택하면 자동 적용됩니다.</p><p id='total' aria-live='polite'>예상 결제액 0원</p>");
- b.append(form("book",f.toString(),"가상 결제 및 예매"));
- if(m==null)b.append("<p>예매하려면 로그인하세요.</p>");
- 
- }
- private void handleBook(HttpExchange x, Map<String,String> p, boolean post, Member m, String token, StringBuilder b) {
- if(!post||m==null)throw new IllegalArgumentException("로그인이 필요합니다.");
- Reservation r=reservations.book(m,movies.findScreening(n(p,"id")),Arrays.asList(p.getOrDefault("seat","").split(",")),Arrays.asList(p.getOrDefault("type", "").split(",")),Arrays.asList(p.getOrDefault("student", "").split(",")));
- b.append("<h1>예매 완료!</h1><p>예약번호 "+r.getReservationId()+" · "+e(r.getSeats())+" · "+r.getTotalPrice()+"원</p><a href='/mypage'>예매 내역</a>");
  
  }
  private void handleCancel(HttpExchange x, Map<String,String> p, boolean post, Member m, String token, StringBuilder b) {
