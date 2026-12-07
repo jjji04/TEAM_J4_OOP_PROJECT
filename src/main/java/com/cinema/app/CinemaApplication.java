@@ -30,11 +30,8 @@ public class CinemaApplication {
  movies.addMovie(m);
  movies.addScreening(new Screening(i,m,movies.findTheater(i),LocalDate.now().plusDays(1).atTime(18,30)));
  }}
- public static void main(String[] args)throws Exception{CinemaApplication app=new CinemaApplication();
-  HttpServer server=HttpServer.create(new InetSocketAddress("127.0.0.1",Integer.getInteger("cinema.port",8080)),0);
- server.createContext("/",app::handle);
- server.start();
- System.out.println("J4 CINEMA: http://localhost:"+server.getAddress().getPort());
+ public static void main(String[] args)throws Exception{
+  CinemaServer.main(args);
  }
  static String e(Object o){return String.valueOf(o).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;").replace("'","&#39;");
  }
@@ -72,12 +69,6 @@ public class CinemaApplication {
  case "/logout": m = handleLogout(x,p,post,m,token,b);
   break;
  
- case "/seats": handleSeats(x,p,post,m,token,b);
-  break;
- 
- case "/book": handleBook(x,p,post,m,token,b);
-  break;
- 
  case "/cancel": handleCancel(x,p,post,m,token,b);
   break;
  
@@ -97,7 +88,7 @@ public class CinemaApplication {
  b.setLength(0);
  b.append("<h1>요청을 처리할 수 없습니다</h1><p>"+e(ex.getMessage())+"</p><a href='/'>홈으로</a>");
  }
- String html="<!doctype html><html lang='ko'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>J4 CINEMA</title><style>"+CSS+"</style><header><a class='logo' href='/'>J4 CINEMA</a><nav><a href='/'>영화</a><a href='/admin'>관리자</a>"+(m==null?"<a href='/login'>로그인</a><a href='/register'>회원가입</a>":"<a href='/mypage'>마이페이지</a>"+form("logout","","로그아웃"))+"</nav></header><main>"+b+"</main><footer>J4 CINEMA · 객체지향프로그래밍 팀 프로젝트 · 가상 결제</footer><script>const rows=document.getElementById('ticketRows');if(rows){const saved=new Map();const adult=15000,youth=12000;function update(){rows.querySelectorAll('article').forEach(r=>saved.set(r.dataset.seat,r.querySelector('[name=type]').value));const seats=[...document.querySelectorAll('[name=seat]:checked')];rows.replaceChildren();let base=0;for(const seat of seats){const r=document.createElement('article');r.dataset.seat=seat.value;r.innerHTML='<strong></strong><label>티켓<select name=type><option value=adult>성인 15,000원</option><option value=youth>청소년 12,000원</option></select></label><p></p>';r.querySelector('strong').textContent=seat.value+' 좌석';const t=saved.get(seat.value)||'adult';r.querySelector('[name=type]').value=t;const price=t==='youth'?youth:adult;base+=price;r.querySelector('p').textContent=price.toLocaleString()+'원';rows.append(r);}document.getElementById('total').textContent='기본 요금 '+base.toLocaleString()+'원 / 최종 결제액 '+base.toLocaleString()+'원';rows.closest('form').querySelector('button').disabled=seats.length===0;}document.addEventListener('change',update);update();}</script></html>";
+ String html="<!doctype html><html lang='ko'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>J4 CINEMA</title><style>"+CSS+"</style><header><a class='logo' href='/'>J4 CINEMA</a><nav><a href='/'>영화</a><a href='/admin'>관리자</a>"+(m==null?"<a href='/login'>로그인</a><a href='/register'>회원가입</a>":"<a href='/mypage'>마이페이지</a>"+form("logout","","로그아웃"))+"</nav></header><main>"+b+"</main><footer>J4 CINEMA · 객체지향프로그래밍 팀 프로젝트 · 가상 결제</footer></html>";
  byte[] data=html.getBytes(StandardCharsets.UTF_8);
  x.getResponseHeaders().set("Content-Type","text/html; charset=utf-8");
  x.sendResponseHeaders(status,data.length);
@@ -127,24 +118,6 @@ public class CinemaApplication {
  b.append("<h1>로그아웃 완료</h1>");
  
  return m;
- 
- }
- private void handleSeats(HttpExchange x, Map<String,String> p, boolean post, Member m, String token, StringBuilder b) {
- Screening s=movies.findScreening(n(p,"id"));
- if(s==null)throw new IllegalArgumentException("상영 없음");
- b.append("<h1>"+e(s.getMovie().getTitle())+" · 좌석 선택</h1><p>"+e(s.getStartTime())+" / "+e(s.getTheater().getName())+"</p><div class='screen'>SCREEN</div>");
- StringBuilder f=new StringBuilder(hidden("id",s.getScreeningId())+"<div class='seats'>");
- Set<String> used=reservations.occupied(s.getScreeningId());
- for(String id:s.getTheater().getSeatIds())f.append("<label class='seat'><input type='checkbox' name='seat' value='"+e(id)+"' "+(used.contains(id)?"disabled":"")+"><span>"+e(id)+"</span></label>");
- f.append("</div><h2>좌석별 티켓</h2><div id='ticketRows'></div><p id='total' aria-live='polite'>예상 결제액 0원</p>");
- b.append(form("book",f.toString(),"가상 결제 및 예매"));
- if(m==null)b.append("<p>예매하려면 로그인하세요.</p>");
- 
- }
- private void handleBook(HttpExchange x, Map<String,String> p, boolean post, Member m, String token, StringBuilder b) {
- if(!post||m==null)throw new IllegalArgumentException("로그인이 필요합니다.");
- Reservation r=reservations.book(m,movies.findScreening(n(p,"id")),Arrays.asList(p.getOrDefault("seat","").split(",")),Arrays.asList(p.getOrDefault("type", "").split(",")));
- b.append("<h1>예매 완료!</h1><p>예약번호 "+r.getReservationId()+" · "+e(r.getSeats())+" · "+r.getTotalPrice()+"원</p><a href='/mypage'>예매 내역</a>");
  
  }
  private void handleCancel(HttpExchange x, Map<String,String> p, boolean post, Member m, String token, StringBuilder b) {
