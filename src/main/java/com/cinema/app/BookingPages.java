@@ -8,7 +8,6 @@ import com.cinema.movie.Screening;
 import com.cinema.pricing.AdultTicket;
 import com.cinema.pricing.NoDiscountPolicy;
 import com.cinema.pricing.PriceService;
-import com.cinema.pricing.StudentDiscountPolicy;
 import com.cinema.pricing.Ticket;
 import com.cinema.pricing.YouthTicket;
 import com.cinema.repository.CinemaStorage;
@@ -44,8 +43,8 @@ import static com.cinema.app.WebUi.won;
  *
  * 요금 규칙
  *  - 본인 좌석: 생년월일로 만 19세 미만이면 청소년(12,000원), 아니면 성인(15,000원) 자동 적용
- *  - 동반 좌석: 성인/청소년 직접 선택, 좌석마다 학생 할인(10%, C의 StudentDiscountPolicy) 선택
- *  - 등급 할인: 학생 할인 뒤 금액에 등급 할인율 적용 (GradeDiscountPolicy, C의 DiscountPolicy 구현)
+ *  - 동반 좌석: 성인/청소년 직접 선택, 직접 선택한 티켓 요금 적용
+ *  - 등급 할인: 정가에 등급 할인율 적용 (GradeDiscountPolicy, C의 DiscountPolicy 구현)
  *  - 포인트: 결제 화면에서 보유 1,000P 이상일 때 100P 단위로, 결제 금액까지 사용 (1P = 1원)
  *  - 적립: 할인 전 정가 합계 × 등급 적립률
  * 좌석은 결제 화면에 들어가는 순간 B의 결제 대기(PENDING)로 10분간 잡힌다.
@@ -57,11 +56,9 @@ final class BookingPages {
 
     /** 결제 화면에서 좌석별 할인 내역을 보여주기 위한 예약 당시 정보 (화면 표시용, 저장 안 함) */
     private static final class Draft {
-        final List<Boolean> student;
         final MembershipGrade gradeAtBooking;
 
-        Draft(List<Boolean> student, MembershipGrade grade) {
-            this.student = student;
+        Draft(MembershipGrade grade) {
             this.gradeAtBooking = grade;
         }
     }
@@ -224,7 +221,6 @@ final class BookingPages {
                 + "<form class='card' method='post' action='/checkout' id='bookForm'><input type='hidden' name='id' value='" + s.getScreeningId() + "'>"
                 + "<h3>선택한 좌석 <span class='muted' id='cnt'></span></h3><div id='rows'><p class='muted' id='empty'>좌석을 눌러 선택하세요</p></div>"
                 + "<div style='margin-top:12px'><div class='sum'><span>정가 합계</span><b id='list'>0원</b></div>"
-                + "<div class='sum'><span>학생 할인</span><b id='stu'>0원</b></div>"
                 + "<div class='sum'><span>" + esc(g.getLabel()) + " 등급 할인 (" + g.getDiscountPercent() + "%)</span><b id='grd'>0원</b></div>"
                 + "<div class='sum total'><span>예상 결제 금액</span><b id='tot'>0원</b></div>"
                 + "<p class='hint'>포인트는 다음 결제 화면에서 쓸 수 있어요 · 적립 예정 <b class='ok' id='earn'>0P</b> (정가의 " + g.getPointPercent() + "%)</p></div>"
@@ -263,24 +259,20 @@ final class BookingPages {
         try {
             List<String> seats = p.all("tseat");
             List<String> types = p.all("ttype");
-            List<String> students = p.all("tstudent");
             if (seats.isEmpty()) throw new IllegalArgumentException("좌석을 한 개 이상 골라 주세요.");
             if (seats.size() > MAX_SEATS) throw new IllegalArgumentException("한 번에 최대 " + MAX_SEATS + "석까지 예매할 수 있어요.");
-            if (types.size() != seats.size() || students.size() != seats.size()) throw new IllegalArgumentException("좌석 정보가 올바르지 않아요.");
+            if (types.size() != seats.size()) throw new IllegalArgumentException("좌석 정보가 올바르지 않아요.");
             List<Ticket> tickets = new ArrayList<>();
             List<PriceService> prices = new ArrayList<>();
-            List<Boolean> student = new ArrayList<>();
             for (int i = 0; i < seats.size(); i++) {
                 boolean youth = i == 0 && me.getBirthDate() != null
                         ? me.isYouth(LocalDate.now())          // 본인 좌석은 나이로 결정 (화면 값을 믿지 않음)
                         : "youth".equals(types.get(i));
                 tickets.add(youth ? new YouthTicket() : new AdultTicket());
-                boolean isStudent = "yes".equals(students.get(i));
-                student.add(isStudent);
-                prices.add(new PriceService(policy(me.getGrade(), isStudent)));
+                prices.add(new PriceService(policy(me.getGrade())));
             }
             Reservation r = service().reserve(me.getId(), screeningId, seats, tickets, prices);
-            drafts.put(r.getReservationId(), new Draft(student, me.getGrade()));
+            drafts.put(r.getReservationId(), new Draft(me.getGrade()));
             WebUi.redirect(x, "/checkout?r=" + r.getReservationId());
         } catch (RuntimeException e) {
             message(x, me, 400, "좌석을 잡지 못했어요", e.getMessage() + " 좌석 화면에서 다시 선택해 주세요.",
@@ -288,8 +280,8 @@ final class BookingPages {
         }
     }
 
-    static GradeDiscountPolicy policy(MembershipGrade grade, boolean student) {
-        return new GradeDiscountPolicy(grade, student ? new StudentDiscountPolicy() : new NoDiscountPolicy());
+    static GradeDiscountPolicy policy(MembershipGrade grade) {
+        return new GradeDiscountPolicy(grade, new NoDiscountPolicy());
     }
 
     /** 결제 화면 (포인트 사용 UI) */
@@ -324,19 +316,18 @@ final class BookingPages {
         int total = r.getTotalPrice();
 
         StringBuilder rows = new StringBuilder("<table class='t'><tr><th>좌석</th><th>티켓</th><th class='num'>정가</th><th class='num'>할인</th><th class='num'>금액</th></tr>");
-        int stuSum = 0, grdSum = 0;
+        int grdSum = 0;
         for (int i = 0; i < r.getSeats().size(); i++) {
             Ticket t = r.getTickets().get(i);
             int base = t.getBasePrice();
             String disc;
             int price;
             if (d != null) {
-                GradeDiscountPolicy pol = policy(g, d.student.get(i));
-                int stu = pol.innerDiscount(base), grd = pol.gradeDiscount(base);
-                stuSum += stu;
+                GradeDiscountPolicy pol = policy(g);
+                int grd = pol.gradeDiscount(base);
                 grdSum += grd;
-                price = base - stu - grd;
-                disc = (stu > 0 ? "학생 -" + won(stu) + "<br>" : "") + (grd > 0 ? g.getLabel() + " -" + won(grd) : stu > 0 ? "" : "-");
+                price = base - grd;
+                disc = grd > 0 ? g.getLabel() + " -" + won(grd) : "-";
             } else {
                 price = -1;
                 disc = "";
@@ -373,7 +364,6 @@ final class BookingPages {
                 + "<aside class='side'><form class='card' method='post' action='/pay'><input type='hidden' name='r' value='" + rid + "'><input type='hidden' name='points' id='pointsField' value='0'>"
                 + "<h2>결제 금액</h2>"
                 + "<div class='sum'><span>정가 합계</span><b>" + won(list) + "</b></div>"
-                + (stuSum > 0 ? "<div class='sum'><span>학생 할인</span><b>-" + won(stuSum) + "</b></div>" : "")
                 + "<div class='sum'><span>" + esc(g.getLabel()) + " 등급 할인 (" + g.getDiscountPercent() + "%)</span><b>-" + won(grdSum) + "</b></div>"
                 + "<div class='sum'><span>포인트 사용</span><b class='gold' id='usedView'>-0원</b></div>"
                 + "<div class='sum total'><span>최종 결제 금액</span><b id='finalView'>" + won(total) + "</b></div>"
@@ -401,8 +391,7 @@ final class BookingPages {
             if (points < 0) throw new IllegalArgumentException("사용할 포인트를 숫자로 입력해 주세요.");
             MembershipGrade before = me.getGrade();
             service().checkout(me.getId(), rid, points);
-            Draft d = drafts.get(rid);
-            drafts.put(rid, new Draft(d == null ? List.of() : d.student, before)); // 완료 화면에서 등급 상승 안내용
+            drafts.put(rid, new Draft(before)); // 완료 화면에서 등급 상승 안내용
             WebUi.redirect(x, "/done?r=" + rid);
         } catch (RuntimeException e) {
             checkoutPage(x, rid, e.getMessage());
@@ -485,39 +474,38 @@ final class BookingPages {
             if(cb.checked){ if(order.length>=MAX){cb.checked=false;alert('한 번에 최대 '+MAX+'석까지 예매할 수 있어요.');return;} order.push(cb.value);}
             else order.splice(order.indexOf(cb.value),1);
             render();}));
-          function remember(){rows.querySelectorAll('.ticket-row').forEach(r=>{saved[r.dataset.seat]=[r.querySelector('.ty').value,r.querySelector('.st').value];});}
+          function remember(){rows.querySelectorAll('.ticket-row').forEach(r=>{saved[r.dataset.seat]=r.querySelector('.ty').value;});}
           function render(){
             remember(); rows.innerHTML='';
             if(!order.length) rows.innerHTML="<p class='muted'>좌석을 눌러 선택하세요</p>";
             order.forEach((seat,i)=>{
-              const self=i===0, s=saved[seat]||[self&&SELF?SELF:'adult','no'];
+              const self=i===0, s=saved[seat]||(self&&SELF?SELF:'adult');
               const lock=self&&SELF;
               const d=document.createElement('div'); d.className='ticket-row'; d.dataset.seat=seat;
-              d.innerHTML="<span class='sid'></span><div style='display:grid;grid-template-columns:1fr 1fr;gap:6px'>"
+              d.innerHTML="<span class='sid'></span><div style='display:grid;grid-template-columns:1fr;gap:6px'>"
                 +"<select class='ty'"+(lock?" disabled":"")+"><option value='adult'>성인 "+won(ADULT)+"</option><option value='youth'>청소년 "+won(YOUTH)+"</option></select>"
-                +"<select class='st'><option value='no'>일반</option><option value='yes'>학생 10% 할인</option></select></div>"
+                +"</div>"
                 +"<span class='who'></span>"
-                +"<input type='hidden' name='tseat'><input type='hidden' name='ttype'><input type='hidden' name='tstudent'>";
+                +"<input type='hidden' name='tseat'><input type='hidden' name='ttype'>";
               d.querySelector('.sid').textContent=seat;
               d.querySelector('.who').innerHTML=self?'본인 좌석 · {{SELF_NOTE}}':'동반 좌석';
-              d.querySelector('.ty').value=lock?SELF:s[0]; d.querySelector('.st').value=s[1];
+              d.querySelector('.ty').value=lock?SELF:s;
               d.querySelectorAll('select').forEach(x=>x.addEventListener('change',calc));
               rows.appendChild(d);
             });
             calc();
           }
           function calc(){
-            let list=0,stu=0,grd=0;
+            let list=0,grd=0;
             rows.querySelectorAll('.ticket-row').forEach(r=>{
-              const ty=r.querySelector('.ty').value, st=r.querySelector('.st').value;
-              const base=ty==='youth'?YOUTH:ADULT, sd=st==='yes'?Math.floor(base/10):0, gd=Math.floor((base-sd)*GRADE/100);
-              list+=base;stu+=sd;grd+=gd;
-              r.querySelector('[name=tseat]').value=r.dataset.seat; r.querySelector('[name=ttype]').value=ty; r.querySelector('[name=tstudent]').value=st;
+              const ty=r.querySelector('.ty').value;
+              const base=ty==='youth'?YOUTH:ADULT, gd=Math.floor(base*GRADE/100);
+              list+=base;grd+=gd;
+              r.querySelector('[name=tseat]').value=r.dataset.seat; r.querySelector('[name=ttype]').value=ty;
             });
             document.getElementById('list').textContent=won(list);
-            document.getElementById('stu').textContent='-'+won(stu);
             document.getElementById('grd').textContent='-'+won(grd);
-            document.getElementById('tot').textContent=won(list-stu-grd);
+            document.getElementById('tot').textContent=won(list-grd);
             document.getElementById('earn').textContent=Math.floor(list*RATE/100).toLocaleString('ko-KR')+'P';
             document.getElementById('cnt').textContent=order.length?order.length+'석':'';
             document.getElementById('go').disabled=!order.length;

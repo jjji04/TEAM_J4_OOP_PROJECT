@@ -37,8 +37,8 @@ public class WebReservationAdapterTest {
         check("처음엔 점유 좌석 없음", web.occupied(1).isEmpty());
         check("예약 내역 없는 상영", !web.hasHistory(1));
 
-        Reservation r = web.book(hong, screening, List.of("A1", "A2"), List.of("adult", "youth"), List.of("yes", "no"));
-        check("성인(학생할인 13500) + 청소년 12000 = 25500", r.getTotalPrice() == 25500);
+        Reservation r = web.book(hong, screening, List.of("A1", "A2"), List.of("adult", "youth"));
+        check("성인 15000 + 청소년 12000 = 27000", r.getTotalPrice() == 27000);
         check("웹 예약은 결제까지 끝나 RESERVED", r.getStatus() == ReservationStatus.RESERVED);
         check("결제 성공으로 포인트 적립", hong.getPoints() > 0);
         check("점유 좌석 조회", web.occupied(1).equals(Set.of("A1", "A2")));
@@ -46,15 +46,13 @@ public class WebReservationAdapterTest {
         check("예약 내역 있는 상영", web.hasHistory(1));
 
         expect("점유된 좌석 중복 예약 거부", IllegalStateException.class,
-                () -> web.book(kim, screening, List.of("A2"), List.of("adult"), List.of("no")));
+                () -> web.book(kim, screening, List.of("A2"), List.of("adult")));
         check("거부된 예약으로 점유 좌석이 늘지 않음", web.occupied(1).size() == 2);
         expect("남의 예약 취소 거부", IllegalArgumentException.class, () -> web.cancel(kim, r.getReservationId()));
         expect("잘못된 티켓 종류 거부", IllegalArgumentException.class,
-                () -> web.book(kim, screening, List.of("A3"), List.of("senior"), List.of("no")));
-        expect("잘못된 할인 값 거부", IllegalArgumentException.class,
-                () -> web.book(kim, screening, List.of("A3"), List.of("adult"), List.of("maybe")));
-        expect("좌석/티켓/할인 개수 불일치 거부", IllegalArgumentException.class,
-                () -> web.book(kim, screening, List.of("A3", "B1"), List.of("adult"), List.of("no")));
+                () -> web.book(kim, screening, List.of("A3"), List.of("senior")));
+        expect("좌석/티켓 개수 불일치 거부", IllegalArgumentException.class,
+                () -> web.book(kim, screening, List.of("A3", "B1"), List.of("adult")));
         check("검증 실패한 요청은 좌석을 잡지 않음", web.occupied(1).size() == 2);
 
         web.cancel(hong, r.getReservationId());
@@ -62,7 +60,7 @@ public class WebReservationAdapterTest {
         check("취소 후 포인트 환수", hong.getPoints() == 0 && hong.getTotalPaidAmount() == 0);
         check("취소된 예약도 내역에는 남음", web.history(hong).size() == 1
                 && web.history(hong).get(0).getStatus() == ReservationStatus.CANCELLED);
-        Reservation again = web.book(kim, screening, List.of("A2"), List.of("adult"), List.of("no"));
+        Reservation again = web.book(kim, screening, List.of("A2"), List.of("adult"));
         check("취소된 좌석 재예약 성공", again.getTotalPrice() == 15000 && web.occupied(1).equals(Set.of("A2")));
 
         System.out.println("\n통과 " + passed + "건, 실패 없음");

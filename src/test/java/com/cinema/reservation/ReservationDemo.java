@@ -8,7 +8,6 @@ import com.cinema.movie.Screening;
 import com.cinema.movie.Theater;
 import com.cinema.pricing.AdultTicket;
 import com.cinema.pricing.PriceService;
-import com.cinema.pricing.StudentDiscountPolicy;
 import com.cinema.pricing.Ticket;
 import com.cinema.pricing.YouthTicket;
 
@@ -33,7 +32,7 @@ public class ReservationDemo {
         movies.addScreening(new Screening(SCREENING_ID, movie, theater, LocalDateTime.now().plusDays(1)));
 
         ReservationService service = new ReservationService(members, movies,
-                new ReservationManager(new SeatManager()), new PriceService(new StudentDiscountPolicy()));
+                new ReservationManager(new SeatManager()), new PriceService());
 
         System.out.println("=== 1. 처음 상태 ===");
         printSeatMap(service, theater);
@@ -43,7 +42,7 @@ public class ReservationDemo {
         Reservation r = service.reserve(member.getId(), SCREENING_ID, List.of("A1", "A2"), tickets);
         System.out.println("예약번호 " + r.getReservationId() + ", 좌석 " + r.getSeats()
                 + ", 티켓 " + r.getTickets().get(0).getType() + "/" + r.getTickets().get(1).getType()
-                + ", 금액 " + r.getTotalPrice() + "원(학생할인), 상태 " + r.getStatus());
+                + ", 금액 " + r.getTotalPrice() + "원, 상태 " + r.getStatus());
         printSeatMap(service, theater);
 
         System.out.println("\n=== 3. 결제 대기 중인 A2를 다른 요청이 예약 시도 ===");

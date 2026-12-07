@@ -10,7 +10,8 @@ import com.cinema.movie.Theater;
 import com.cinema.pricing.AdultTicket;
 import com.cinema.pricing.NoDiscountPolicy;
 import com.cinema.pricing.PriceService;
-import com.cinema.pricing.StudentDiscountPolicy;
+import com.cinema.member.GradeDiscountPolicy;
+import com.cinema.member.MembershipGrade;
 import com.cinema.pricing.Ticket;
 import com.cinema.pricing.YouthTicket;
 
@@ -62,9 +63,9 @@ public class ReservationServiceTest {
         check("결제 전에는 포인트 적립 없음", hong.getPoints() == 0);
         check("결제 대기 중 좌석 점유", service.getAvailableSeats(1).size() == 2);
 
-        setUp(new PriceService(new StudentDiscountPolicy()));
+        setUp(new PriceService(new GradeDiscountPolicy(MembershipGrade.GOLD)));
         Reservation d = service.reserve(hong.getId(), 1, List.of("A1", "A2"), adultYouth());
-        check("학생 할인 10%: 13500 + 10800 = 24300", d.getTotalPrice() == 24300);
+        check("골드 등급 할인 10%: 13500 + 10800 = 24300", d.getTotalPrice() == 24300);
 
         // 2. 결제 성공: 확정 + 포인트 적립
         service.completePayment(hong.getId(), d.getReservationId(), true);
@@ -123,9 +124,9 @@ public class ReservationServiceTest {
 
         // 8. 좌석별 할인 (티켓마다 다른 PriceService)
         setUp(new PriceService(new NoDiscountPolicy()));
-        List<PriceService> perTicket = List.of(new PriceService(new StudentDiscountPolicy()), new PriceService(new NoDiscountPolicy()));
+        List<PriceService> perTicket = List.of(new PriceService(new GradeDiscountPolicy(MembershipGrade.GOLD)), new PriceService(new NoDiscountPolicy()));
         Reservation pt = service.reserve(hong.getId(), 1, List.of("A1", "A2"), adultYouth(), perTicket);
-        check("좌석별 할인: 성인(학생 13500) + 청소년(할인 없음 12000) = 25500", pt.getTotalPrice() == 25500);
+        check("좌석별 할인: 성인(골드 등급 13500) + 청소년(할인 없음 12000) = 25500", pt.getTotalPrice() == 25500);
         expect("할인 정보 개수가 티켓 수와 다르면 거부", IllegalArgumentException.class,
                 () -> service.reserve(hong.getId(), 1, List.of("A3"), List.of(new AdultTicket()), perTicket));
         expect("할인 정보 없음(null) 거부", IllegalArgumentException.class,
